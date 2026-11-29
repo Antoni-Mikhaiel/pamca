@@ -1,11 +1,12 @@
 import { supabase } from "../lib/supabase.js";
 import { AdminProductInput, Product, ProductOptionGroup, ProductVariation } from "../models/types.js";
 import { asVariants, buildCombinationKeys, totalVariantStock } from "../lib/variants.js";
+import { ArrangementRequest, ArrangementRow, planArrangement } from "../lib/productArrangement.js";
 
 const PRODUCT_COLUMNS =
   "id, slug, name, description, image_url, price_regular, price_sale, is_on_sale, cost_price, weight_grams, " +
   "shipment_method, third_party_shipping_price, redirect_path, " +
-  "status, images, sale_percent, sale_start, sale_end, stock, key_features, option_groups, variants";
+  "status, images, sale_percent, sale_start, sale_end, stock, key_features, option_groups, variants, sort_order, listed";
 
 /** Normalizes a stored/entered shipment method to one of the two supported values. */
 export function normalizeShipmentMethod(value: unknown): "canada_post" | "third_party" {
@@ -145,16 +146,28 @@ function mapRow(row: Record<string, unknown>): Product {
     key_features: asStringArray(row.key_features),
     option_groups: asOptionGroups(row.option_groups),
     variants: asVariants(row.variants),
+    sort_order: Number(row.sort_order ?? 0),
+    listed: row.listed !== false,
   };
 }
 
 const VARIATION_COLUMNS = "id, product_id, label, value, price_regular, price_sale, is_default";
 
-/** Public product list — active products only, with legacy variations attached. */
+/**
+ * Public product list — active, listed (not hidden) products in the admin-arranged
+ * order, with legacy variations attached. Hidden products are still served by
+ * getProductBySlug, so their pages, cart and checkout keep working by URL.
+ */
 export async function listProducts(): Promise<(Product & { variations: ProductVariation[] })[]> {
   // Independent reads — run them concurrently rather than back to back.
   const [{ data: products, error: productsError }, { data: variations, error: variationError }] = await Promise.all([
-    supabase.from("products").select(PRODUCT_COLUMNS).eq("status", "active").order("id", { ascending: true }),
+    supabase
+      .from("products")
+      .select(PRODUCT_COLUMNS)
+      .eq("status", "active")
+      .eq("listed", true)
+      .order("sort_order", { ascending: true })
+      .order("id", { ascending: true }),
     supabase.from("product_variations").select(VARIATION_COLUMNS).order("id", { ascending: true }),
   ]);
 
@@ -174,7 +187,7 @@ export async function listProducts(): Promise<(Product & { variations: ProductVa
   });
 }
 
-/** A single active product by slug (with its legacy variations), or null. */
+/** A single active product by slug — listed or hidden — with its legacy variations, or null. */
 export async function getProductBySlug(
   slug: string,
 ): Promise<(Product & { variations: ProductVariation[] }) | null> {
@@ -226,14 +239,17 @@ function toAdminShape(p: Product): AdminProductInput & { id: number } {
     keyFeatures: p.key_features,
     optionGroups: p.option_groups,
     variants: p.variants,
+    listed: p.listed,
+    sortOrder: p.sort_order,
   };
 }
 
-/** Admin product list — every product (incl. drafts), in the admin client's shape. */
+/** Admin product list — every product (incl. drafts and hidden), in shop order. */
 export async function listProductsForAdmin(): Promise<(AdminProductInput & { id: number })[]> {
   const { data, error } = await supabase
     .from("products")
     .select(PRODUCT_COLUMNS)
+    .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
   if (error) throw error;
   return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => toAdminShape(mapRow(row)));
@@ -312,6 +328,8 @@ export async function upsertProduct(input: AdminProductInput): Promise<AdminProd
   const slug = await generateUniqueSlug(input.name, null);
   row.slug = slug;
   row.redirect_path = `/${slug}`;
+  // New products go to the end of the shop listing.
+  row.sort_order = (await maxSortOrder()) + 1;
   const { data, error } = await supabase
     .from("products")
     .insert(row)
@@ -319,6 +337,40 @@ export async function upsertProduct(input: AdminProductInput): Promise<AdminProd
     .single();
   if (error) throw error;
   return toAdminShape(mapRow(data as unknown as Record<string, unknown>));
+}
+
+async function maxSortOrder(): Promise<number> {
+  const { data, error } = await supabase
+    .from("products")
+    .select("sort_order")
+    .order("sort_order", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  if (error) throw error;
+  return Number((data as { sort_order?: number } | null)?.sort_order ?? 0);
+}
+
+/**
+ * Applies the admin's shop arrangement: `items` in display order, each with its
+ * visibility. Writes only the rows that change (see planArrangement). Returns
+ * the number of products updated.
+ */
+export async function arrangeProducts(items: ArrangementRequest[]): Promise<number> {
+  const { data, error } = await supabase.from("products").select("id, sort_order, listed");
+  if (error) throw error;
+  const current = ((data ?? []) as Array<{ id: number; sort_order: number | null; listed: boolean | null }>).map(
+    (r): ArrangementRow => ({ id: Number(r.id), sort_order: Number(r.sort_order ?? 0), listed: r.listed !== false }),
+  );
+
+  const updates = planArrangement(current, items);
+  const results = await Promise.all(
+    updates.map((u) =>
+      supabase.from("products").update({ sort_order: u.sort_order, listed: u.listed }).eq("id", u.id),
+    ),
+  );
+  const failed = results.find((r) => r.error);
+  if (failed?.error) throw failed.error;
+  return updates.length;
 }
 
 export async function deleteProduct(id: number): Promise<void> {
@@ -375,12 +427,14 @@ export interface ProductSitemapEntry {
   images: string[];
 }
 
-/** Active products for /sitemap.xml: URL slug, last-modified time and image URLs. */
+/** Active, listed products for /sitemap.xml: URL slug, last-modified time and image URLs. */
 export async function listProductSitemapEntries(): Promise<ProductSitemapEntry[]> {
   const { data, error } = await supabase
     .from("products")
     .select("slug, name, updated_at, image_url, images")
     .eq("status", "active")
+    .eq("listed", true)
+    .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
   if (error) throw error;
   return ((data ?? []) as Array<{ slug: string; name: string; updated_at: string | null; image_url: string | null; images: unknown }>).map((r) => {

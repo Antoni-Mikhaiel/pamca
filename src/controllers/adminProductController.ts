@@ -1,6 +1,12 @@
 import { ApiRequest, ApiResponse } from "../lib/http.js";
 import { requireAdmin, readJsonBody } from "../lib/adminAuth.js";
-import { listProductsForAdmin, upsertProduct, deleteProduct, clampSalePercent } from "../services/productService.js";
+import {
+  listProductsForAdmin,
+  upsertProduct,
+  deleteProduct,
+  clampSalePercent,
+  arrangeProducts,
+} from "../services/productService.js";
 import { AdminProductInput, ProductOptionGroup, ProductVariantStock } from "../models/types.js";
 import { asVariants, buildCombinationKeys } from "../lib/variants.js";
 
@@ -108,4 +114,31 @@ export async function handleDeleteProduct(req: ApiRequest, res: ApiResponse): Pr
   }
   await deleteProduct(id);
   res.status(200).json({ success: true });
+}
+
+/**
+ * PUT /api/admin/products/arrange — body `{ items: [{ id, listed }, ...] }` in the
+ * order the products should appear in the shop. Responds with the refreshed admin
+ * product list.
+ */
+export async function handleArrangeProducts(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
+  const body = readJsonBody<{ items?: unknown }>(req);
+  if (!Array.isArray(body.items) || body.items.length === 0) {
+    res.status(400).json({ success: false, message: "Nothing to arrange" });
+    return;
+  }
+  const items = body.items.map((raw) => {
+    const item = (raw ?? {}) as { id?: unknown; listed?: unknown };
+    return { id: Number(item.id), listed: item.listed !== false };
+  });
+  if (items.some((i) => !Number.isInteger(i.id) || i.id <= 0)) {
+    res.status(400).json({ success: false, message: "Invalid product id" });
+    return;
+  }
+
+  await arrangeProducts(items);
+  res.status(200).json({ success: true, data: await listProductsForAdmin() });
 }

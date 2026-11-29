@@ -59,6 +59,10 @@ export interface Product {
   option_groups: ProductOptionGroup[];
   /** Per-combination inventory (empty when the product has no dropdowns → use `stock`). */
   variants: ProductVariantStock[];
+  /** Position in the shop listing (ascending). */
+  sort_order: number;
+  /** false = hidden: left out of listings, but the product page/cart still work by URL. */
+  listed: boolean;
 }
 
 /** Shape the admin client sends/receives for a product. */
@@ -86,6 +90,13 @@ export interface AdminProductInput {
   optionGroups: ProductOptionGroup[];
   /** Per-combination inventory (see Product.variants). */
   variants: ProductVariantStock[];
+  /**
+   * Read-only here: returned to the admin for display, but ignored when a product
+   * is saved — arrangement is changed only through /api/admin/products/arrange, so
+   * saving the edit form can never re-list a hidden product.
+   */
+  listed?: boolean;
+  sortOrder?: number;
 }
 
 export interface ProductVariation {

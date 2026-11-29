@@ -1311,6 +1311,167 @@
       color: var(--ember);
     }
 
+
+    /* ---- Shop arrangement (order + shown/hidden) ---- */
+    .pm-toolbar-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pm-chip.is-hidden { color: var(--ink); background: rgba(20, 35, 63, 0.07); border-color: var(--line-strong); }
+    .product-card.is-hidden .pm-thumb { opacity: 0.55; }
+
+    .ar-dialog { width: min(760px, 96vw); }
+    .ar-body { gap: 16px; }
+    .ar-intro p { margin: 0 0 8px; color: var(--ink-soft); font-size: 0.92rem; line-height: 1.5; }
+    .ar-intro p strong { color: var(--ink); }
+    .ar-intro a { color: var(--signal-deep); }
+    .ar-summary {
+      font-family: var(--font-mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--ink-soft);
+      margin-top: 4px;
+    }
+
+    .ar-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+    .ar-row {
+      display: grid;
+      grid-template-columns: auto auto 48px minmax(0, 1fr) auto auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 12px;
+      background: var(--surface);
+      border: 1px solid var(--line);
+      border-radius: var(--radius-sm);
+      transition: border-color 0.15s ease, box-shadow 0.15s ease, background 0.15s ease;
+    }
+    .ar-row:hover { border-color: var(--line-strong); }
+    .ar-row.is-dragging { opacity: 0.5; border-style: dashed; }
+    .ar-row.is-moved { box-shadow: 0 0 0 2px rgba(12, 124, 116, 0.35); }
+    .ar-row.is-hidden { background: rgba(20, 35, 63, 0.03); }
+    .ar-row.is-hidden .ar-thumb,
+    .ar-row.is-hidden .ar-name { opacity: 0.55; }
+
+    .ar-handle {
+      cursor: grab;
+      color: var(--ink-faint);
+      font-size: 1.1rem;
+      line-height: 1;
+      padding: 6px 2px;
+      user-select: none;
+    }
+    .ar-row.is-dragging .ar-handle { cursor: grabbing; }
+    .ar-pos {
+      font-family: var(--font-mono);
+      font-size: 0.75rem;
+      color: var(--ink-soft);
+      min-width: 1.6em;
+      text-align: right;
+    }
+    .ar-row.is-hidden .ar-pos { visibility: hidden; }
+    .ar-thumb {
+      width: 48px; height: 48px;
+      border-radius: 9px;
+      background: linear-gradient(135deg, var(--paper), var(--paper-2)) center / cover no-repeat;
+      border: 1px solid var(--line);
+    }
+    .ar-info { min-width: 0; display: grid; gap: 3px; }
+    .ar-name {
+      font-weight: 600;
+      color: var(--ink);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .ar-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; font-size: 0.8rem; color: var(--ink-soft); }
+    .ar-tag {
+      font-family: var(--font-mono);
+      font-size: 0.6rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--line-strong);
+    }
+    .ar-copy {
+      border: 0;
+      background: none;
+      padding: 0;
+      font: inherit;
+      font-size: 0.8rem;
+      color: var(--signal-deep);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+      cursor: pointer;
+    }
+
+    /* Shown / Hidden switch */
+    .ar-vis {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      border: 1px solid var(--line-strong);
+      background: var(--surface);
+      border-radius: 999px;
+      padding: 5px 12px 5px 5px;
+      font: inherit;
+      font-size: 0.82rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      cursor: pointer;
+      min-width: 104px;
+    }
+    .ar-vis::before {
+      content: '';
+      width: 30px; height: 18px;
+      border-radius: 999px;
+      background: var(--line-strong);
+      box-shadow: inset 0 0 0 2px var(--line-strong);
+      background-image: radial-gradient(circle at 9px 50%, #fff 6px, transparent 6.5px);
+      transition: background-color 0.18s ease, background-position 0.18s ease;
+    }
+    .ar-vis[aria-checked="true"] { color: var(--signal-deep); border-color: rgba(12, 124, 116, 0.4); }
+    .ar-vis[aria-checked="true"]::before {
+      background-color: var(--signal);
+      box-shadow: none;
+      background-image: radial-gradient(circle at 21px 50%, #fff 6px, transparent 6.5px);
+    }
+    .ar-vis:focus-visible,
+    .ar-move button:focus-visible,
+    .ar-copy:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+
+    .ar-move { display: flex; gap: 4px; }
+    .ar-move button {
+      width: 34px; height: 34px;
+      border: 1px solid var(--line-strong);
+      border-radius: 9px;
+      background: transparent;
+      color: var(--ink);
+      font-size: 0.95rem;
+      cursor: pointer;
+    }
+    .ar-move button:hover:not(:disabled) { background: rgba(12, 124, 116, 0.08); border-color: var(--signal); }
+    .ar-move button:disabled { opacity: 0.3; cursor: default; }
+
+    .ar-foot-msg.is-dirty { color: var(--signal-deep); }
+    #ar-save:disabled { opacity: 0.5; cursor: default; transform: none; box-shadow: none; }
+
+    @media (max-width: 640px) {
+      .ar-row {
+        grid-template-columns: auto 40px minmax(0, 1fr) auto;
+        grid-template-areas:
+          "handle thumb info move"
+          "handle vis   vis  vis";
+        gap: 8px 10px;
+      }
+      .ar-handle { grid-area: handle; }
+      .ar-pos { display: none; }
+      .ar-thumb { grid-area: thumb; width: 40px; height: 40px; }
+      .ar-info { grid-area: info; }
+      .ar-move { grid-area: move; }
+      .ar-vis { grid-area: vis; justify-self: start; }
+      .pm-toolbar-actions { width: 100%; }
+      .pm-toolbar-actions .button { flex: 1; }
+    }
+
     /* ---- Image upload control (device upload) ---- */
     .pm-img-control { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .pm-file-input { display: none; }
@@ -1731,13 +1892,16 @@
           <div class="admin-hero">
             <span class="panel-kicker">Panel 05</span>
             <h2>Pharmacy Products</h2>
-            <p>Manage the products shown on the public store. Add a new product, edit an existing one, or remove it — including images, pricing, sale schedule, option dropdowns, stock, description, and key features.</p>
+            <p>Manage the products shown on the public store. Add a new product, edit an existing one, or remove it — including images, pricing, sale schedule, option dropdowns, stock, description, and key features. Use <strong>Arrange &amp; visibility</strong> to set the order products appear in the shop and to hide products without deleting them.</p>
           </div>
 
           <div class="pm-toolbar">
             <input type="search" class="pm-search" id="pm-search" placeholder="Search products…" aria-label="Search products">
             <span class="pm-count" id="pm-count">0 products</span>
-            <button class="button" type="button" id="pm-add-product">+ Add product</button>
+            <div class="pm-toolbar-actions">
+              <button class="button secondary" type="button" id="pm-arrange">Arrange &amp; visibility</button>
+              <button class="button" type="button" id="pm-add-product">+ Add product</button>
+            </div>
           </div>
 
           <div class="pm-grid" id="product-list">
@@ -1767,6 +1931,32 @@
               <div class="inv-scroll">
                 <table class="inv-table" id="invoice-table"><!-- rendered by admin.js --></table>
               </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Shop arrangement modal — product order + shown/hidden -->
+        <div class="pm-modal" id="arrange-modal" role="dialog" aria-modal="true" aria-labelledby="ar-title">
+          <div class="pm-dialog ar-dialog">
+            <div class="pm-dialog-head">
+              <div>
+                <div class="pm-eyebrow">Pharmacy Products</div>
+                <h3 id="ar-title">Arrange &amp; visibility</h3>
+              </div>
+              <button type="button" class="pm-close" id="ar-close" aria-label="Close arrangement">×</button>
+            </div>
+            <div class="pm-dialog-body ar-body">
+              <div class="ar-intro">
+                <p>Drag products (or use the arrows) into the order they should appear on the <a href="/pharmacy-products" target="_blank" rel="noopener">Pharmacy Products</a> page.</p>
+                <p><strong>Hidden</strong> products stay in the store but aren&rsquo;t listed: they&rsquo;re left out of the products page and search engines, and can only be opened, added to the cart and bought through their link. Nothing is deleted.</p>
+                <div class="ar-summary" id="ar-summary" aria-live="polite"></div>
+              </div>
+              <ol class="ar-list" id="ar-list" aria-label="Products in shop order"></ol>
+            </div>
+            <div class="pm-dialog-foot">
+              <span class="pm-foot-msg ar-foot-msg" id="ar-foot-msg"></span>
+              <button type="button" class="button secondary" id="ar-cancel">Cancel</button>
+              <button type="button" class="button" id="ar-save" disabled>Save arrangement</button>
             </div>
           </div>
         </div>

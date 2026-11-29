@@ -149,6 +149,8 @@ export async function handleProductPage(req: ApiRequest, res: ApiResponse): Prom
 
   const head = [
     `<title>${escapeHtml(title)}</title>`,
+    // Hidden products are reachable only by their link: keep them out of search results.
+    ...(p.listed ? [] : [`<meta name="robots" content="noindex">`]),
     `<meta name="description" content="${escapeHtml(description)}">`,
     `<link rel="canonical" href="${escapeHtml(url)}">`,
     `<meta property="og:type" content="product">`,

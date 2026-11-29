@@ -20,6 +20,7 @@ const { buildMiniCartHtml } = await import("../src/lib/miniCartHtml.js");
 const { versionAssets, contentHash } = await import("../src/lib/assets.js");
 const { inlinePartials } = await import("../src/lib/partials.js");
 const { optimizedImage } = await import("../src/lib/images.js");
+const { planArrangement } = await import("../src/lib/productArrangement.js");
 
 test("normalizePhone: Canadian numbers to +1XXXXXXXXXX, rejects bad input", () => {
   assert.equal(normalizePhone("(416) 322-3444"), "+14163223444");
@@ -131,4 +132,53 @@ test("optimizedImage: only Supabase Storage images on Vercel are resized", () =>
     if (saved === undefined) delete process.env.VERCEL;
     else process.env.VERCEL = saved;
   }
+});
+
+test("planArrangement: numbers the requested order 1..n and writes only changed rows", () => {
+  const current = [
+    { id: 1, sort_order: 1, listed: true },
+    { id: 2, sort_order: 2, listed: true },
+    { id: 3, sort_order: 3, listed: true },
+  ];
+  // Unchanged arrangement → nothing to write.
+  assert.deepEqual(planArrangement(current, current.map(({ id, listed }) => ({ id, listed }))), []);
+  // Move 3 to the top and hide 2: 1 and 3 change position, 2 changes visibility.
+  assert.deepEqual(
+    planArrangement(current, [
+      { id: 3, listed: true },
+      { id: 1, listed: true },
+      { id: 2, listed: false },
+    ]),
+    [
+      { id: 3, sort_order: 1, listed: true },
+      { id: 1, sort_order: 2, listed: true },
+      { id: 2, sort_order: 3, listed: false },
+    ],
+  );
+});
+
+test("planArrangement: products missing from the request keep their order after it", () => {
+  // e.g. product 9 was added by another admin after this list was loaded.
+  const current = [
+    { id: 4, sort_order: 4, listed: true },
+    { id: 9, sort_order: 10, listed: false },
+    { id: 7, sort_order: 7, listed: true },
+  ];
+  assert.deepEqual(
+    planArrangement(current, [
+      { id: 7, listed: true },
+      { id: 4, listed: true },
+    ]),
+    [
+      { id: 7, sort_order: 1, listed: true },
+      { id: 4, sort_order: 2, listed: true },
+      { id: 9, sort_order: 3, listed: false },
+    ],
+  );
+});
+
+test("planArrangement: rejects unknown and repeated ids with a customer-safe error", () => {
+  const current = [{ id: 1, sort_order: 1, listed: true }];
+  assert.throws(() => planArrangement(current, [{ id: 2, listed: true }]), UserError);
+  assert.throws(() => planArrangement(current, [{ id: 1, listed: true }, { id: 1, listed: false }]), UserError);
 });

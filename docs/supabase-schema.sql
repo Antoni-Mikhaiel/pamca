@@ -43,6 +43,18 @@ alter table products add column if not exists variants jsonb not null default '[
 -- surfaced as "Specifications" in the UI. Drop the old column if it still exists.
 alter table products drop column if exists specifications;
 alter table products add column if not exists updated_at timestamptz not null default now();
+-- Storefront arrangement, set from the admin's "Arrange & visibility" dialog.
+--   sort_order: position in the shop listing (ascending; ties fall back to id).
+--   listed:     false = hidden. The product is left out of /pharmacy-products, the
+--               /api/products list (also the order-edit "add items" picker) and the
+--               sitemap, but its page (/products/:slug), cart and checkout keep
+--               working — it is reachable only by its URL. This is different from
+--               status = 'draft', which makes the product unavailable everywhere.
+alter table products add column if not exists sort_order integer not null default 0;
+alter table products add column if not exists listed boolean not null default true;
+-- Keep the existing (id) order for rows that have never been arranged. The app
+-- always writes positions >= 1, so this is a no-op on later runs.
+update products set sort_order = id where sort_order = 0;
 
 -- Singleton content documents edited in the admin (Minor Ailments pillars, Incident report).
 -- Each row is one JSON document keyed by name (e.g. 'pillars', 'incident_report').

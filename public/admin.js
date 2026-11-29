@@ -14,6 +14,7 @@
     content: (key) => `/api/content/${key}?_=${Date.now()}`,
     saveContent: '/api/admin/content',
     products: '/api/admin/products',
+    arrangeProducts: '/api/admin/products/arrange',
     uploadUrl: '/api/admin/upload-url',
     orders: '/api/admin/orders',
     flagOrder: '/api/admin/orders/flag',
@@ -642,6 +643,9 @@
           .filter(v => v && typeof v.key === 'string' && v.key)
           .map(v => ({ key: v.key, stock: Math.max(0, Math.round(+v.stock || 0)) }))
       : [];
+    // Shop arrangement (read-only in the editor; changed via the Arrange dialog).
+    d.listed = p.listed !== false;
+    d.sortOrder = Number.isFinite(+p.sortOrder) ? +p.sortOrder : 0;
     return d;
   }
 
@@ -715,7 +719,8 @@
       const stockClass = p.stock <= 0 ? 'stock-out' : p.stock <= 10 ? 'stock-low' : 'stock-ok';
       const stockLabel = p.stock <= 0 ? 'Sold out' : p.stock <= 10 ? `Low · ${p.stock}` : `In stock · ${p.stock}`;
       const optChip = p.optionGroups.length ? `<span class="pm-chip">${p.optionGroups.length} dropdown${p.optionGroups.length === 1 ? '' : 's'}</span>` : '';
-      return `<article class="product-card" data-id="${escAttr(p.id)}">
+      const hiddenChip = p.listed ? '' : '<span class="pm-chip is-hidden" title="Not listed in the shop — reachable only by its link">Hidden · link only</span>';
+      return `<article class="product-card${p.listed ? '' : ' is-hidden'}" data-id="${escAttr(p.id)}">
         <div class="pm-thumb ${main ? '' : 'is-empty'}"${thumbStyle}>
           ${onSale ? `<span class="pm-saletag">-${p.salePercent}%</span>` : ''}
           <span class="pm-status ${p.status === 'active' ? 'is-active' : ''}">${p.status === 'active' ? 'Active' : 'Draft'}</span>
@@ -724,6 +729,7 @@
           <div class="pm-name">${escAttr(p.name) || 'Untitled product'}</div>
           <div class="pm-price">${priceHtml}</div>
           <div class="pm-meta">
+            ${hiddenChip}
             <span class="pm-chip ${stockClass}">${stockLabel}</span>
             ${optChip}
           </div>
@@ -1337,9 +1343,194 @@
     }
   }
 
+  /* ---------------------------------------------------------------------
+     Arrange & visibility — the shop order of products and whether each is
+     listed. `arrangeDraft` is the working copy ([{ id, listed }] in display
+     order); nothing is sent until "Save arrangement".
+     --------------------------------------------------------------------- */
+  let arrangeDraft = [];
+  let arrangeSaved = '';
+  let arrangeDragRow = null;
+
+  const arrangeKey = (list) => JSON.stringify(list.map(i => [i.id, i.listed]));
+  const arrangeDirty = () => arrangeKey(arrangeDraft) !== arrangeSaved;
+
+  function openArrange(){
+    arrangeDraft = readProducts().map(p => ({ id: p.id, listed: p.listed }));
+    arrangeSaved = arrangeKey(arrangeDraft);
+    renderArrange();
+    const modal = document.getElementById('arrange-modal');
+    modal.classList.add('is-open');
+    document.body.classList.add('modal-open');
+    modal.querySelector('.pm-dialog-body').scrollTop = 0;
+    const first = modal.querySelector('.ar-vis');
+    if(first) first.focus();
+  }
+
+  function closeArrange(force){
+    if(!force && arrangeDirty() && !window.confirm('Discard your changes to the product order and visibility?')) return;
+    document.getElementById('arrange-modal').classList.remove('is-open');
+    document.body.classList.remove('modal-open');
+  }
+
+  function renderArrange(focus){
+    const list = document.getElementById('ar-list');
+    if(!list) return;
+    const byId = new Map(readProducts().map(p => [String(p.id), p]));
+    let pos = 0;
+    list.innerHTML = arrangeDraft.map((item, i) => {
+      const p = byId.get(String(item.id));
+      if(!p) return '';
+      if(item.listed) pos++;
+      const thumb = p.images[0] ? ` style="background-image:url('${escAttr(p.images[0])}')"` : '';
+      const price = saleState(p) === 'active' ? fmtMoney(salePrice(p)) : fmtMoney(p.price);
+      const draft = p.status === 'draft' ? '<span class="ar-tag" title="Drafts are not available anywhere on the site, whatever this switch says">Draft · not live</span>' : '';
+      const link = item.listed ? '' : `<button type="button" class="ar-copy" data-act="copy" data-slug="${escAttr(p.slug)}">Copy link</button>`;
+      return `<li class="ar-row${item.listed ? '' : ' is-hidden'}" draggable="true" data-id="${escAttr(item.id)}">
+        <span class="ar-handle" aria-hidden="true" title="Drag to reorder">⠿</span>
+        <span class="ar-pos">${item.listed ? pos : ''}</span>
+        <span class="ar-thumb"${thumb}></span>
+        <div class="ar-info">
+          <div class="ar-name">${escAttr(p.name) || 'Untitled product'}</div>
+          <div class="ar-sub"><span>${price}</span>${draft}${link}</div>
+        </div>
+        <button type="button" class="ar-vis" role="switch" aria-checked="${item.listed}" data-act="toggle"
+          aria-label="Show ${escAttr(p.name)} in the shop">${item.listed ? 'Shown' : 'Hidden'}</button>
+        <div class="ar-move">
+          <button type="button" data-act="up" aria-label="Move ${escAttr(p.name)} up"${i === 0 ? ' disabled' : ''}>↑</button>
+          <button type="button" data-act="down" aria-label="Move ${escAttr(p.name)} down"${i === arrangeDraft.length - 1 ? ' disabled' : ''}>↓</button>
+        </div>
+      </li>`;
+    }).join('');
+
+    const shown = arrangeDraft.filter(i => i.listed).length;
+    const hidden = arrangeDraft.length - shown;
+    document.getElementById('ar-summary').textContent = `${shown} shown · ${hidden} hidden`;
+
+    const dirty = arrangeDirty();
+    document.getElementById('ar-save').disabled = !dirty;
+    const msg = document.getElementById('ar-foot-msg');
+    msg.textContent = dirty ? 'Unsaved changes' : '';
+    msg.classList.toggle('is-dirty', dirty);
+
+    // Keep keyboard focus on the control that was used (the list is re-rendered).
+    if(focus){
+      const row = list.querySelector(`.ar-row[data-id="${CSS.escape(String(focus.id))}"]`);
+      if(row){
+        if(focus.flash){ row.classList.add('is-moved'); setTimeout(() => row.classList.remove('is-moved'), 600); }
+        let btn = row.querySelector(`[data-act="${focus.act}"]`);
+        if(btn && btn.disabled) btn = row.querySelector('.ar-move button:not(:disabled)');
+        if(btn) btn.focus();
+      }
+    }
+  }
+
+  function moveArrangeItem(id, delta){
+    const i = arrangeDraft.findIndex(item => String(item.id) === String(id));
+    const j = i + delta;
+    if(i < 0 || j < 0 || j >= arrangeDraft.length) return;
+    const [item] = arrangeDraft.splice(i, 1);
+    arrangeDraft.splice(j, 0, item);
+    renderArrange({ id, act: delta < 0 ? 'up' : 'down', flash: true });
+  }
+
+  async function saveArrange(){
+    const btn = document.getElementById('ar-save');
+    const msg = document.getElementById('ar-foot-msg');
+    btn.disabled = true;
+    btn.textContent = 'Saving…';
+    msg.classList.remove('is-dirty');
+    msg.textContent = '';
+    try{
+      const items = arrangeDraft.map(i => ({ id: i.id, listed: i.listed }));
+      const data = await apiSend(API.arrangeProducts, 'PUT', { items });
+      productsCache = (Array.isArray(data) ? data : []).map(normalizeProduct);
+      renderProductList();
+      closeArrange(true);
+    }catch(e){
+      msg.textContent = 'Error: ' + e.message;
+      btn.disabled = false;
+    }finally{
+      btn.textContent = 'Save arrangement';
+    }
+  }
+
+  function arrangeDragAfter(list, y){
+    const rows = Array.from(list.querySelectorAll('.ar-row:not(.is-dragging)'));
+    let closest = { offset: -Infinity, el: null };
+    rows.forEach((row) => {
+      const box = row.getBoundingClientRect();
+      const offset = y - box.top - box.height / 2;
+      if(offset < 0 && offset > closest.offset) closest = { offset: offset, el: row };
+    });
+    return closest.el;
+  }
+
+  function wireArrangeControls(){
+    const modal = document.getElementById('arrange-modal');
+    const list = document.getElementById('ar-list');
+    if(!modal || !list) return;
+
+    document.getElementById('pm-arrange').addEventListener('click', openArrange);
+    document.getElementById('ar-close').addEventListener('click', () => closeArrange(false));
+    document.getElementById('ar-cancel').addEventListener('click', () => closeArrange(false));
+    document.getElementById('ar-save').addEventListener('click', saveArrange);
+    modal.addEventListener('click', (e) => { if(e.target === modal) closeArrange(false); });
+    document.addEventListener('keydown', (e) => {
+      if(e.key === 'Escape' && modal.classList.contains('is-open')) closeArrange(false);
+    });
+
+    list.addEventListener('click', async (e) => {
+      const btn = e.target.closest('button[data-act]');
+      if(!btn) return;
+      const id = btn.closest('.ar-row').dataset.id;
+      const act = btn.dataset.act;
+      if(act === 'up') moveArrangeItem(id, -1);
+      else if(act === 'down') moveArrangeItem(id, 1);
+      else if(act === 'toggle'){
+        const item = arrangeDraft.find(i => String(i.id) === String(id));
+        if(item){ item.listed = !item.listed; renderArrange({ id, act: 'toggle' }); }
+      }else if(act === 'copy'){
+        const url = location.origin + '/products/' + encodeURIComponent(btn.dataset.slug);
+        try{ await navigator.clipboard.writeText(url); btn.textContent = 'Link copied'; }
+        catch(_){ window.prompt('Copy this link:', url); }
+        setTimeout(() => { if(btn.isConnected) btn.textContent = 'Copy link'; }, 1800);
+      }
+    });
+
+    // Drag to reorder (mouse). The arrow buttons cover keyboard and touch.
+    list.addEventListener('dragstart', (e) => {
+      const row = e.target.closest('.ar-row');
+      if(!row) return;
+      arrangeDragRow = row;
+      row.classList.add('is-dragging');
+      e.dataTransfer.effectAllowed = 'move';
+      try{ e.dataTransfer.setData('text/plain', row.dataset.id); }catch(_){}
+    });
+    list.addEventListener('dragover', (e) => {
+      if(!arrangeDragRow) return;
+      e.preventDefault();
+      const after = arrangeDragAfter(list, e.clientY);
+      if(after == null) list.appendChild(arrangeDragRow);
+      else if(after !== arrangeDragRow) list.insertBefore(arrangeDragRow, after);
+    });
+    list.addEventListener('drop', (e) => { if(arrangeDragRow) e.preventDefault(); });
+    list.addEventListener('dragend', () => {
+      if(!arrangeDragRow) return;
+      const id = arrangeDragRow.dataset.id;
+      arrangeDragRow.classList.remove('is-dragging');
+      arrangeDragRow = null;
+      const byId = new Map(arrangeDraft.map(i => [String(i.id), i]));
+      arrangeDraft = Array.from(list.querySelectorAll('.ar-row')).map(r => byId.get(r.dataset.id)).filter(Boolean);
+      renderArrange({ id, flash: true });
+    });
+  }
+
   function wireProductControls(){
     const grid = document.getElementById('product-list');
     if(!grid) return; // products panel not present
+
+    wireArrangeControls();
 
     document.getElementById('pm-add-product').addEventListener('click', () => openProductEditor(null));
 

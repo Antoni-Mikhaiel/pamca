@@ -16,6 +16,7 @@ import { handleGetHST, handleSetHST } from "../controllers/adminTaxController.js
 import {
   handleAdminListProducts,
   handleDeleteProduct,
+  handleArrangeProducts,
   handleSaveProduct,
 } from "../controllers/adminProductController.js";
 import { handleCreateCheckout, handleWebhook, handleGetShippingRates } from "../controllers/checkoutController.js";
@@ -105,6 +106,7 @@ const routes: Route[] = [
   { method: "POST", pattern: /^\/api\/admin\/products$/, handler: handleSaveProduct },
   { method: "PUT", pattern: /^\/api\/admin\/products$/, handler: handleSaveProduct },
   { method: "DELETE", pattern: /^\/api\/admin\/products$/, handler: handleDeleteProduct },
+  { method: "PUT", pattern: /^\/api\/admin\/products\/arrange$/, handler: handleArrangeProducts },
   { method: "POST", pattern: /^\/api\/admin\/upload-url$/, handler: handleUploadUrl },
   { method: "GET", pattern: /^\/api\/admin\/tax\/hst$/, handler: handleGetHST },
   { method: "POST", pattern: /^\/api\/admin\/tax\/hst$/, handler: handleSetHST },

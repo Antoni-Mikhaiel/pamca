@@ -56,23 +56,13 @@
 
         /* Page Header */
         .page-header {
-            background: linear-gradient(135deg, #008080, #87CEEB);
+            /* darker than the brand #87CEEB end so white body text stays >= 4.5:1 */
+            background: linear-gradient(135deg, #006b6b, #1d7a99);
             color: white;
             padding: 80px 0 60px;
             text-align: center;
             position: relative;
             overflow: hidden;
-        }
-
-        .page-header::before {
-            content: '';
-            position: absolute;
-            top: 0;
-            left: 0;
-            right: 0;
-            bottom: 0;
-            background: rgba(255, 255, 255, 0.1);
-            backdrop-filter: blur(10px);
         }
 
         .page-header .container {
@@ -84,7 +74,6 @@
             font-size: 3rem;
             margin-bottom: 20px;
             font-weight: 700;
-            text-shadow: 0 2px 10px rgba(0, 0, 0, 0.3);
         }
 
         .page-header p {
@@ -97,50 +86,19 @@
 
         .page-header .website-url {
             font-weight: 600;
-            color: #FFE4B5;
-            text-decoration: none;
+            color: white;
+            text-decoration: underline;
+            text-underline-offset: 3px;
             transition: color 0.3s ease;
         }
 
         .page-header .website-url:hover {
-            color: white;
+            color: #FFE4B5;
         }
 
         /* Navigation Menu */
         .section-content a {
             overflow-wrap: anywhere;
-        }
-
-        .privacy-nav {
-            background: white;
- 
-            border-bottom: 1px solid #e0e0e0;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
-        }
-
-        .privacy-nav .privacy-nav-menu {
-            display: flex;
-            flex-wrap: wrap;
-            justify-content: center;
-            gap: 25px;
-            list-style: none;
-        }
-
-        .privacy-nav .privacy-nav-menu li a {
-            color: #008080;
-            text-decoration: none;
-            font-weight: 600;
-            font-size: 0.95rem;
-            padding: 8px 16px;
-            border-radius: 20px;
-            transition: all 0.3s ease;
-            border: 2px solid transparent;
-        }
-
-        .privacy-nav .privacy-nav-menu li a:hover {
-            background: #008080;
-            color: white;
-            transform: translateY(-2px);
         }
 
         /* Privacy Content */
@@ -180,7 +138,7 @@
 
 
         .section-header {
-            background: linear-gradient(135deg, #008080, #20B2AA);
+            background: linear-gradient(135deg, #007373, #129494);
             color: white;
             padding: 25px 30px;
             position: relative;
@@ -266,7 +224,7 @@
 
         /* Contact Section Special Styling */
         .contact-section {
-            background: linear-gradient(135deg, #008080, #20B2AA);
+            background: linear-gradient(135deg, #006666, #008080);
             color: white;
             text-align: center;
         }
@@ -279,94 +237,331 @@
             color: white;
         }
 
+        .contact-section .section-header {
+            background: transparent;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .contact-section .section-content strong {
+            color: white;
+        }
+
         .contact-section .section-content a {
             color: #FFE4B5;
             font-weight: 600;
             text-decoration: none;
             background: rgba(255, 255, 255, 0.2);
-            padding: 8px 16px;
+            padding: 6px 14px;
             border-radius: 20px;
+            display: inline-block;
+            margin: 3px 0;
             transition: all 0.3s ease;
         }
 
 
-        /* Responsive Design */
-        @media (max-width: 768px) {
-            .page-header {
-                padding: 60px 0 40px;
-            }
-
-            .page-header h1 {
-                font-size: 2.2rem;
-            }
-
-            .page-header p {
-                font-size: 1rem;
-            }
-
-            .privacy-nav {
-                display: none;
-            }
-
-            .privacy-nav .privacy-nav-menu {
-                gap: 15px;
-            }
-
-            .privacy-nav .privacy-nav-menu li a {
-                font-size: 0.85rem;
-                padding: 6px 12px;
-            }
-
-            .privacy-content {
-                padding: 60px 12px;
-            }
-
-            .section-header {
-                padding: 20px 25px;
-            }
-
-            .section-header h2 {
-                font-size: 1.3rem;
-            }
-
-            .section-content {
-                padding: 25px 25px;
-            }
-
-            .section-content p,
-            .section-content li {
-                font-size: 0.95rem;
-            }
+        /* "On this page" jump links — wraps on desktop, swipeable row on phones */
+        .policy-toc {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            margin: 0 0 32px;
+            padding: 0;
+            list-style: none;
         }
 
-        @media (max-width: 480px) {
-            .page-header h1 {
-                font-size: 1.8rem;
-            }
+        .policy-toc a {
+            display: inline-block;
+            padding: 8px 14px;
+            border: 1px solid #b9dede;
+            border-radius: 999px;
+            background: white;
+            color: #006b6b;
+            font-size: 0.9rem;
+            font-weight: 600;
+            text-decoration: none;
+            white-space: nowrap;
+            transition: background 0.2s ease, color 0.2s ease, border-color 0.2s ease;
+        }
 
-            .privacy-nav .privacy-nav-menu {
-                flex-direction: column;
-                align-items: center;
-                gap: 10px;
-            }
+        .policy-toc a:hover,
+        .policy-toc a:focus-visible {
+            background: #008080;
+            border-color: #008080;
+            color: white;
+        }
 
-            .section-header {
-                padding: 15px 20px;
-            }
+        /* At a Glance — the two time limits as key figures */
+        .glance-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 14px;
+            margin-bottom: 18px;
+        }
 
-            .section-content {
-                padding: 20px 20px;
-            }
+        .glance-tile {
+            background: white;
+            border: 1px solid #bfe0e6;
+            border-radius: 12px;
+            padding: 18px 18px 16px;
+        }
 
-            .highlight-box {
-                padding: 15px;
-            }
+        .glance-num {
+            display: block;
+            font-size: 2.4rem;
+            font-weight: 700;
+            line-height: 1;
+            color: #007373;
+            margin-bottom: 8px;
+        }
+
+        .glance-num small {
+            font-size: 0.5em;
+            font-weight: 700;
+            margin-left: 3px;
+        }
+
+        .glance-label {
+            display: block;
+            font-size: 0.95rem;
+            line-height: 1.45;
+            color: #333;
+        }
+
+        /* teal on the light-blue intro background was ~4.2:1; darker teal is ~5.7:1 */
+        .intro-section .section-content strong,
+        .intro-section .section-content a {
+            color: #006b6b;
+        }
+
+        .section-content .glance-list {
+            margin: 0 0 0 20px;
+        }
+
+        .section-content .glance-list li:last-child {
+            margin-bottom: 0;
+        }
+
+        /* How to edit or cancel — the two routes side by side */
+        .how-options {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 16px;
+            margin-bottom: 20px;
+        }
+
+        .how-option {
+            background: #f4fafa;
+            border: 1px solid #cfe6e6;
+            border-radius: 10px;
+            padding: 18px 20px;
+        }
+
+        .how-option h3 {
+            font-size: 1.05rem;
+            color: #006b6b;
+            margin-bottom: 8px;
+        }
+
+        .section-content .how-option p {
+            margin-bottom: 0;
+        }
+
+        /* Contact — tappable email/phone buttons */
+        .contact-actions {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 12px;
+            margin-top: 22px;
+        }
+
+        .contact-section .section-content .contact-actions a {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            gap: 2px;
+            min-width: 190px;
+            margin: 0;
+            padding: 12px 20px;
+            border-radius: 12px;
+            border: 1px solid rgba(255, 255, 255, 0.35);
+            background: rgba(0, 0, 0, 0.14);
+            color: white;
+            font-weight: 700;
+            text-decoration: none;
+        }
+
+        .contact-section .section-content .contact-actions a:hover,
+        .contact-section .section-content .contact-actions a:focus-visible {
+            background: rgba(0, 0, 0, 0.26);
+        }
+
+        .contact-action-label {
+            font-size: 0.75rem;
+            font-weight: 600;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: white;
         }
 
         /* Smooth scrolling offset for fixed nav */
         .privacy-section {
             scroll-margin-top: 170px;
         }
+
+        .back-button {
+            padding: 8px 0;
+        }
+
+        /* Responsive Design */
+        @media (max-width: 768px) {
+            .page-header {
+                padding: 44px 0 36px;
+            }
+
+            .page-header h1 {
+                font-size: 2rem;
+                line-height: 1.2;
+                margin-bottom: 14px;
+            }
+
+            .page-header p {
+                font-size: 1rem;
+            }
+
+            .privacy-content {
+                padding: 20px 0 48px;
+            }
+
+            .privacy-content > .container {
+                padding: 0 14px;
+            }
+
+            .back-button {
+                margin-bottom: 12px;
+            }
+
+            .privacy-section {
+                margin-bottom: 20px;
+                border-radius: 14px;
+                box-shadow: 0 3px 14px rgba(0, 0, 0, 0.07);
+                /* header is a single row once scrolled on phones */
+                scroll-margin-top: 84px;
+            }
+
+            .section-header {
+                padding: 16px 20px;
+            }
+
+            .section-header h2 {
+                font-size: 1.2rem;
+                line-height: 1.3;
+            }
+
+            .section-content {
+                padding: 20px;
+            }
+
+            .section-content ul {
+                margin: 12px 0 16px 18px;
+            }
+
+            .highlight-box {
+                padding: 14px 16px;
+                margin: 16px 0;
+            }
+
+            .section-content p,
+            .section-content li {
+                font-size: 0.95rem;
+            }
+
+            /* one swipeable row instead of a tall block of wrapped chips */
+            .policy-toc {
+                flex-wrap: nowrap;
+                overflow-x: auto;
+                margin: 0 -14px 20px;
+                padding: 2px 14px 6px;
+                scrollbar-width: none;
+                scroll-padding: 0 14px;
+                -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent);
+                mask-image: linear-gradient(90deg, #000 85%, transparent);
+            }
+
+            .policy-toc::-webkit-scrollbar {
+                display: none;
+            }
+
+            .policy-toc a {
+                padding: 9px 14px;
+                font-size: 0.875rem;
+            }
+
+            .how-options {
+                grid-template-columns: 1fr;
+                gap: 12px;
+            }
+
+            .how-option {
+                padding: 16px 18px;
+            }
+
+            .contact-actions {
+                flex-direction: column;
+                gap: 10px;
+            }
+
+            .contact-section .section-content .contact-actions a {
+                min-width: 0;
+                width: 100%;
+            }
+        }
+
+        @media (max-width: 480px) {
+            .page-header h1 {
+                font-size: 1.75rem;
+            }
+
+            .section-header {
+                padding: 14px 18px;
+            }
+
+            .section-content {
+                padding: 18px;
+            }
+
+            .highlight-box {
+                padding: 14px;
+            }
+
+            /* stacked rows: figure on the left, explanation beside it */
+            .glance-grid {
+                grid-template-columns: 1fr;
+                gap: 10px;
+            }
+
+            .glance-tile {
+                display: flex;
+                align-items: center;
+                gap: 14px;
+                padding: 14px 16px;
+            }
+
+            .glance-num {
+                flex-shrink: 0;
+                font-size: 2rem;
+                margin-bottom: 0;
+            }
+
+            .glance-label {
+                font-size: 0.9rem;
+            }
+
+            .how-option {
+                padding: 14px 16px;
+            }
+        }
+
     </style>
 
     <!-- Navigation will be loaded here -->
@@ -384,19 +579,37 @@
         <div class="container">
             <a href="/" class="back-button">Back to Home</a>
 
+            <nav aria-label="On this page">
+                <ul class="policy-toc">
+                    <li><a href="#summary">At a glance</a></li>
+                    <li><a href="#cancel">Cancelling</a></li>
+                    <li><a href="#changes">Adding items</a></li>
+                    <li><a href="#how">How to edit or cancel</a></li>
+                    <li><a href="#refunds">How refunds are paid</a></li>
+                    <li><a href="#after">After 48 hours</a></li>
+                    <li><a href="#contact">Contact</a></li>
+                </ul>
+            </nav>
+
             <div id="summary" class="privacy-section intro-section">
                 <div class="section-header">
                     <h2>At a Glance</h2>
                 </div>
                 <div class="section-content">
-                    <div class="highlight-box">
-                        <ul>
-                            <li><strong>Add items to an order:</strong> within <strong>24 hours</strong> of placing it.</li>
-                            <li><strong>Cancel for a full refund:</strong> within <strong>48 hours</strong> of placing it, as long as the order hasn&#39;t been completed.</li>
-                            <li><strong>Refunds</strong> go back to the card you paid with.</li>
-                            <li>After that, <a href="#contact">contact us</a> and we&#39;ll review your request.</li>
-                        </ul>
+                    <div class="glance-grid">
+                        <div class="glance-tile">
+                            <span class="glance-num">24<small>hrs</small></span>
+                            <span class="glance-label">to <strong>add items</strong> to an order after placing it.</span>
+                        </div>
+                        <div class="glance-tile">
+                            <span class="glance-num">48<small>hrs</small></span>
+                            <span class="glance-label">to <strong>cancel for a full refund</strong>, as long as the order hasn&#39;t been completed.</span>
+                        </div>
                     </div>
+                    <ul class="glance-list">
+                        <li><strong>Refunds</strong> go back to the card you paid with.</li>
+                        <li>After that, <a href="#contact">contact us</a> and we&#39;ll review your request.</li>
+                    </ul>
                 </div>
             </div>
 
@@ -426,10 +639,16 @@
                     <h2>How to Edit or Cancel an Order</h2>
                 </div>
                 <div class="section-content">
-                    <ul>
-                        <li><strong>With an account:</strong> sign in, open <strong>My Profile</strong> and find the order. Choose <strong>Edit order</strong> to add items or <strong>Refund</strong> to cancel it.</li>
-                        <li><strong>Without an account:</strong> select <strong>Profile</strong> in the site menu and use your <strong>Purchase ID</strong> &mdash; the 6-digit number from your order confirmation &mdash; together with the phone number you used at checkout.</li>
-                    </ul>
+                    <div class="how-options">
+                        <div class="how-option">
+                            <h3>With an account</h3>
+                            <p>Sign in, open <strong>My Profile</strong> and find the order. Choose <strong>Edit order</strong> to add items or <strong>Refund</strong> to cancel it.</p>
+                        </div>
+                        <div class="how-option">
+                            <h3>Without an account</h3>
+                            <p>Select <strong>Profile</strong> in the site menu and use your <strong>Purchase ID</strong> &mdash; the 6-digit number from your order confirmation &mdash; together with the phone number you used at checkout.</p>
+                        </div>
+                    </div>
                     <p>The <strong>Edit order</strong> and <strong>Refund</strong> options only appear while an order is still within its window.</p>
                 </div>
             </div>
@@ -459,9 +678,11 @@
                 <div class="section-content">
                     <p><strong>Pharmacy Automated Mechanisms</strong><br>
                     1920 Yonge Street, Suite 400, Toronto, ON M4S 3E6</p>
-                    <p>Email: <a href="mailto:sales@pamca.net">sales@pamca.net</a><br>
-                    Phone: <a href="tel:+14163223444">(416) 322-3444</a><br>
-                    Toll Free: <a href="tel:+18552024647">1 (855) 202-4647</a></p>
+                    <div class="contact-actions">
+                        <a href="mailto:sales@pamca.net"><span class="contact-action-label">Email</span>sales@pamca.net</a>
+                        <a href="tel:+14163223444"><span class="contact-action-label">Phone</span>(416) 322-3444</a>
+                        <a href="tel:+18552024647"><span class="contact-action-label">Toll free</span>1 (855) 202-4647</a>
+                    </div>
                 </div>
             </div>
         </div>

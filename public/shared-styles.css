@@ -4,6 +4,10 @@ body {
     /* announcement bar + navbar. --pamca-announce-h is the bar's measured height
        (set by shared-scripts.js; it wraps to several lines on phones). */
     padding-top: calc(55px + var(--pamca-announce-h, 40px));
+    /* Base type for pages that don't set their own (e.g. 404); page <style>
+       blocks come after this file and still win. */
+    font-family: Arial, sans-serif;
+    color: #333;
 }
 
 /* Shared layout container used by the injected header (announcement bar) and footer,
@@ -28,6 +32,7 @@ body {
     left: 0;
     width: 100%;
     z-index: 1002;  /* above navbar */
+    transition: transform 0.25s ease;
 }
 
 .announcement-bar a {
@@ -487,41 +492,92 @@ input.quantity-display::-webkit-inner-spin-button {
     transform: rotate(45deg) translate(-5px, -6px);
 }
 
-.nav-close-item {
+.nav-close-item,
+.nav-profile-item {
   display: none;
 }
 
 
 /* Mobile Menu */
 @media (max-width: 768px) {
-    .nav-toggle {
-        display: flex;
-        position: absolute;
-        right: 60px; /* Make room for cart icon */
+    /* Phone header row: logo on the left, menu toggle + cart on the right, all in
+       normal flex flow (no absolute positioning, so they can't overlap the logo on
+       narrow screens). Each control is a 44px tap target. */
+    .navbar {
+        background: #fff; /* the 95% white let the logo's white box show through */
     }
 
-    .nav-cart {
-        position: absolute;
-        right: 20px;
-        margin-left: 0;
+    .nav-container {
+        gap: 4px;
     }
 
     .nav-logo {
-        position: static;
-        margin: 0 auto;
+        margin-right: auto;
+    }
+
+    .nav-toggle {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        border-radius: 10px;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .nav-cart {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        margin-left: 0;
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    .nav-cart .cart-badge {
+        top: 2px;
+        right: 0;
+    }
+
+    /* The announcement bar wraps to 3 lines on phones; once the visitor scrolls
+       (or opens the menu) slide it away so the header only takes one row. */
+    .announcement-bar {
+        font-size: 0.8rem;
+        line-height: 1.4;
+        padding: 7px 0;
+    }
+
+    .pamca-scrolled .announcement-bar,
+    .pamca-menu-open .announcement-bar {
+        transform: translateY(-100%);
+    }
+
+    .pamca-scrolled .navbar,
+    .pamca-menu-open .navbar {
+        top: 0;
+    }
+
+    .pamca-menu-open body {
+        overflow: hidden;
     }
 
     .nav-menu {
         position: fixed;
         top: 0; /* Start from the very top */
         right: 0;
-        width: 350px; /* Reasonable menu width */
-        max-width: 100vw;
-        height: 100vh; /* Full viewport height */
+        width: min(340px, 86vw);
+        height: 100vh;
+        height: 100dvh;
+        overflow-y: auto;
+        overscroll-behavior: contain;
         background: white;
         flex-direction: column;
-        padding: 95px 20px 30px 20px; /* Top padding to account for navbar */
-        box-shadow: -5px 0 15px rgba(0, 0, 0, 0.1);
+        justify-content: flex-start;
+        padding: 72px 16px 24px; /* clears the close button */
+        /* second shadow dims the page behind the open drawer */
+        box-shadow: -5px 0 15px rgba(0, 0, 0, 0.1), 0 0 0 100vmax rgba(15, 25, 45, 0);
         transform: translateX(100%);
         visibility: hidden;
         pointer-events: none;
@@ -535,19 +591,37 @@ input.quantity-display::-webkit-inner-spin-button {
         transform: translateX(0);
         visibility: visible;
         pointer-events: auto;
-        transition: transform 0.3s ease;
+        transition: transform 0.3s ease, box-shadow 0.3s ease;
+        box-shadow: -5px 0 15px rgba(0, 0, 0, 0.1), 0 0 0 100vmax rgba(15, 25, 45, 0.45);
     }
 
     .nav-menu li {
-        margin: 10px 0;
+        margin: 2px 0;
     }
 
     .nav-menu li a {
         display: block;
-        padding: 15px 20px;
+        padding: 14px 16px;
         border-radius: 10px;
-        font-size: 1.1rem;
+        font-size: 1.05rem;
+        white-space: normal;
         border: 1px solid transparent;
+    }
+
+    /* Profile / sign-in entry — the header's Profile button is hidden on phones */
+    .nav-menu .nav-profile-item {
+        display: block;
+        margin-top: 14px;
+        padding-top: 16px;
+        border-top: 1px solid #e6eeee;
+    }
+
+    .nav-menu .nav-profile-item a,
+    .nav-menu .nav-profile-item a:hover {
+        background: #008080;
+        color: #fff;
+        font-weight: 600;
+        text-align: center;
     }
 
     .nav-menu li a:hover {
@@ -600,13 +674,9 @@ input.quantity-display::-webkit-inner-spin-button {
         right: 0;
     }
 
-    /* Mobile nav actions */
+    /* Mobile nav actions — in flow after the toggle */
     .nav-actions {
-        position: absolute;
-        right: 15px;
-        top: 50%;
-        transform: translateY(-50%);
-        gap: 10px;
+        gap: 0;
     }
 
     .nav-login-btn {
@@ -640,6 +710,16 @@ input.quantity-display::-webkit-inner-spin-button {
 
 .footer-left ul {
     list-style: none;
+    margin: 0;
+    padding: 0;
+}
+
+.footer p {
+    margin: 0 0 8px;
+}
+
+.footer-bottom p {
+    margin: 0;
 }
 
 .footer-left ul li {
@@ -730,10 +810,45 @@ input.quantity-display::-webkit-inner-spin-button {
 
 /* Footer Responsive Design */
 @media (max-width: 768px) {
+    .footer {
+        padding: 44px 0 24px;
+    }
+
     .footer-content,
     .footer-right {
         grid-template-columns: 1fr;
         gap: 30px;
+    }
+
+    /* Site map as two columns: half the scroll, same tap targets */
+    .footer-left ul {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2px 16px;
+    }
+
+    .footer-left ul li {
+        margin-bottom: 0;
+    }
+
+    .footer-left ul li a {
+        padding: 8px 0;
+    }
+
+    /* phone/email links: taller tap targets */
+    .contact-info a:not(.directions-btn) {
+        display: inline-block;
+        padding: 4px 0;
+    }
+
+    .contact-info p {
+        margin-bottom: 4px;
+    }
+
+    .footer-bottom {
+        margin-top: 28px;
+        padding-top: 20px;
+        font-size: 0.9rem;
     }
 
     .nav-container {
@@ -743,11 +858,18 @@ input.quantity-display::-webkit-inner-spin-button {
 
 @media (max-width: 480px) {
     .navbar {
-        padding: 10px 0;
+        padding: 8px 0;
     }
 
     .nav-container {
-        padding: 0 15px;
+        padding: 0 10px 0 15px;
+    }
+}
+
+/* Smallest phones (320–360px): shrink the logo so logo + toggle + cart fit */
+@media (max-width: 360px) {
+    .nav-logo img {
+        height: 38px;
     }
 }
 

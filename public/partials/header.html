@@ -15,7 +15,7 @@
         <img src="/images/pamca-logo.webp" alt="PAMCA — Pharmacy Automated Mechanisms, home" width="186" height="45" />
       </a>
 
-      <div class="nav-toggle" id="mobile-menu" aria-label="Open menu" role="button" tabindex="0">
+      <div class="nav-toggle" id="mobile-menu" aria-label="Open menu" aria-controls="nav-menu" aria-expanded="false" role="button" tabindex="0">
         <span></span>
         <span></span>
         <span></span>
@@ -23,7 +23,7 @@
 
       <ul class="nav-menu" id="nav-menu">
         <li class="nav-close-item">
-          <button id="nav-close" class="nav-close-btn" aria-label="Close menu">X</button>
+          <button id="nav-close" class="nav-close-btn" aria-label="Close menu">&times;</button>
         </li>
         <li><a href="/" id="nav-home">Home</a></li>
         <li><a href="/pharmacy-products" id="nav-pharmacy">Pharmacy Products</a></li>
@@ -31,11 +31,12 @@
         <li><a href="/minor-ailments-prescribing-solution" id="nav-minor">Minor Ailments Prescribing Solution</a></li>
         <li><a href="/about-us" id="nav-about">About Us</a></li>
         <li><a href="/contact-us" id="nav-contact">Contact Us</a></li>
+        <li class="nav-profile-item"><a href="/profile.html" id="nav-profile-mobile">Profile</a></li>
       </ul>
 
       <div class="nav-actions">
         <button class="nav-login-btn" id="nav-login-btn">Profile</button>
-        <div class="nav-cart" id="nav-cart">
+        <div class="nav-cart" id="nav-cart" role="button" tabindex="0" aria-label="Open cart">
           <img src="/images/shopping-cart-48.png" alt="Shopping Cart" width="24" height="24" />
           <span class="cart-badge" id="cart-badge">0</span>
         </div>

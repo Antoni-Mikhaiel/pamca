@@ -97,9 +97,10 @@
         }
 
         .accordion-header {
-            background: linear-gradient(135deg, #008080, #87CEEB);
+            background: linear-gradient(135deg, #007373, #12899a);
             color: white;
             padding: 20px 25px;
+            gap: 14px;
             cursor: pointer;
             user-select: none;
             position: relative;
@@ -110,7 +111,7 @@
         }
 
         .accordion-header:hover {
-            background: linear-gradient(135deg, #006666, #6BB6E8);
+            background: linear-gradient(135deg, #006262, #0f7787);
         }
 
         .accordion-title {
@@ -199,6 +200,7 @@
             font-weight: 600;
             font-size: 0.95rem;
             margin-bottom: 30px;
+            padding: 8px 0;
             transition: all 0.3s ease;
         }
 
@@ -216,15 +218,20 @@
         /* Responsive Design */
         @media (max-width: 768px) {
             .page-header {
-                padding: 60px 0 40px;
+                padding: 44px 0 32px;
             }
 
             .page-header h1 {
-                font-size: 2.2rem;
+                font-size: 2rem;
+                line-height: 1.2;
             }
 
             .terms-content {
-                padding: 60px 0;
+                padding: 20px 0 48px;
+            }
+
+            .back-button {
+                margin-bottom: 14px;
             }
 
             .accordion-header {

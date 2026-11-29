@@ -30,6 +30,12 @@
 			btn.dataset.mode = "guest";
 			btn.classList.remove("logged-in");
 		}
+		// Keep the phone menu's copy of the button in sync.
+		const mobile = document.getElementById("nav-profile-mobile");
+		if (mobile) {
+			mobile.textContent = btn.textContent;
+			mobile.href = btn.dataset.mode === "admin" ? "/admin.html" : "/profile.html";
+		}
 	}
 
 	// The header/footer partials are cached in localStorage so repeat page views can
@@ -90,17 +96,50 @@
 		const navCart = document.getElementById("nav-cart");
 		const cartModal = document.getElementById("cart-modal");
 
+		// Phones: slide the announcement bar away once the page is scrolled (CSS in
+		// shared-styles.css, ≤768px only), so the fixed header takes a single row.
+		const root = document.documentElement;
+		const onScroll = () => root.classList.toggle("pamca-scrolled", window.scrollY > 40);
+		onScroll();
+		window.addEventListener("scroll", onScroll, { passive: true });
+
+		// Space/Enter activate the div-based toggle and cart, like real buttons.
+		const pressable = (el) => el && el.addEventListener("keydown", (e) => {
+			if (e.key === "Enter" || e.key === " ") { e.preventDefault(); el.click(); }
+		});
+		pressable(mobileMenu);
+		pressable(navCart);
+
+		const setMenu = (open) => {
+			if (!mobileMenu || !navMenu) return;
+			mobileMenu.classList.toggle("active", open);
+			navMenu.classList.toggle("active", open);
+			mobileMenu.setAttribute("aria-expanded", String(open));
+			root.classList.toggle("pamca-menu-open", open);
+		};
+
 		if (mobileMenu && navMenu) {
-			mobileMenu.addEventListener("click", () => {
-				mobileMenu.classList.toggle("active");
-				navMenu.classList.toggle("active");
+			mobileMenu.addEventListener("click", () => setMenu(!navMenu.classList.contains("active")));
+			// Tap outside the drawer (on the dimmed page) or press Escape to close it.
+			document.addEventListener("click", (e) => {
+				if (navMenu.classList.contains("active") && !navMenu.contains(e.target) && !mobileMenu.contains(e.target)) setMenu(false);
+			});
+			document.addEventListener("keydown", (e) => {
+				if (e.key === "Escape" && navMenu.classList.contains("active")) setMenu(false);
 			});
 		}
 
-		if (navClose && navMenu && mobileMenu) {
-			navClose.addEventListener("click", () => {
-				mobileMenu.classList.remove("active");
-				navMenu.classList.remove("active");
+		if (navClose) navClose.addEventListener("click", () => setMenu(false));
+
+		// Phone menu "Profile" entry mirrors the header's Profile button (hidden on
+		// phones): sign-in modal for guests, profile/admin page when signed in.
+		const profileLink = document.getElementById("nav-profile-mobile");
+		const navLoginBtn = document.getElementById("nav-login-btn");
+		if (profileLink && navLoginBtn) {
+			profileLink.addEventListener("click", (e) => {
+				e.preventDefault();
+				setMenu(false);
+				navLoginBtn.click();
 			});
 		}
 

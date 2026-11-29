@@ -1621,7 +1621,10 @@
     .ao-badge.is-completed { background: #d6f0ec; color: var(--signal-deep); }
     .ao-cred { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 6px 18px; margin: 12px 0; font-size: 0.9rem; }
     .ao-cred div span { color: var(--ink-faint); display: block; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.4px; }
-    .ao-cred div b { color: var(--ink); font-weight: 600; }
+    /* min-width:0 + overflow-wrap keep long values (emails) inside their own column
+       instead of spilling over the next field */
+    .ao-cred > div { min-width: 0; }
+    .ao-cred div b { color: var(--ink); font-weight: 600; display: block; overflow-wrap: anywhere; }
     .ao-cred .ao-addr { grid-column: 1 / -1; }
     .ao-items { list-style: none; margin: 8px 0 0; padding: 10px 0 0; border-top: 1px solid var(--line); }
     .ao-items li { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; font-size: 0.9rem; color: var(--ink); }

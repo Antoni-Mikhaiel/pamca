@@ -1712,7 +1712,7 @@
       <div class="ao-cred">
         <div><span>Name</span><b>${escAttr(name)}</b></div>
         ${o.customer_pharmacy_name ? `<div><span>Pharmacy</span><b>${escAttr(o.customer_pharmacy_name)}</b></div>` : ''}
-        <div><span>Email</span><b>${escAttr(o.customer_email || '—')}</b></div>
+        <div><span>Email</span><b>${escAttr(o.customer_email || '—').replace('@', '<wbr>@')}</b></div>
         <div><span>Phone</span><b>${escAttr(o.customer_phone || '—')}</b></div>
         <div><span>Placed</span><b>${escAttr(created)}</b></div>
         <div class="ao-addr"><span>Address</span><b>${escAttr(address)}</b></div>

@@ -21,6 +21,7 @@
     flagOrder: '/api/admin/orders/flag',
     completeOrder: '/api/admin/orders/complete',
     trackOrder: '/api/admin/orders/tracking',
+    resendSetupEmail: '/api/admin/orders/setup-email/resend',
     createLabel: '/api/admin/orders/label',
     dashboard: '/api/admin/dashboard',
     hst: '/api/admin/tax/hst'
@@ -1713,6 +1714,7 @@
     const countEl = document.getElementById('admin-order-count');
     if(!host) return;
     if(countEl) countEl.textContent = `${ordersCache.length} order${ordersCache.length === 1 ? '' : 's'}`;
+    renderSetupAlert();
 
     const term = orderSearch.trim().toLowerCase();
     const orders = ordersCache.filter(o => orderMatches(o, term));
@@ -1721,6 +1723,75 @@
       return;
     }
     host.innerHTML = orders.map(renderOrderCard).join('');
+  }
+
+  // ---------- setup emails on orders ----------
+  const SETUP_MAX_ATTEMPTS = 10; // keep in step with src/lib/setupEmail.ts
+  const setupNeedsAttention = (r) => r.status === 'bounced' || r.status === 'failed';
+
+  // Banner above the order list when any setup email didn't get through.
+  function renderSetupAlert(){
+    const el = document.getElementById('admin-setup-alert');
+    if(!el) return;
+    const bad = ordersCache.filter(o => (o.setup_emails || []).some(setupNeedsAttention));
+    if(!bad.length){ el.hidden = true; el.textContent = ''; return; }
+    const ids = bad.map(o => '#' + (o.purchase_id || '—')).join(', ');
+    el.hidden = false;
+    el.textContent = `⚠ ${bad.length} order${bad.length === 1 ? ' has a setup email' : 's have setup emails'} that didn't get through: ${ids}. Open the order below to resend it.`;
+  }
+
+  function setupStatusView(r){
+    const when = (iso) => iso ? new Date(iso).toLocaleString() : '';
+    switch(r.status){
+      case 'delivered': return { chip: 'Delivered', cls: 'is-ok', detail: `to ${r.recipient} · ${when(r.delivered_at || r.sent_at)}` };
+      case 'sent': return { chip: 'Sent', cls: 'is-ok', detail: `to ${r.recipient} · ${when(r.sent_at)}${r.last_error ? ' · ' + r.last_error : ''}` };
+      case 'pending': return { chip: 'Queued', cls: 'is-wait', detail: 'Will be sent shortly.' };
+      case 'sending': return { chip: 'Sending…', cls: 'is-wait', detail: '' };
+      case 'failed': return {
+        chip: r.attempts >= SETUP_MAX_ATTEMPTS ? 'Failed' : 'Failed · retrying',
+        cls: 'is-bad', bad: true,
+        detail: `${r.attempts} attempt${r.attempts === 1 ? '' : 's'}${r.last_error ? ' · ' + r.last_error : ''}`
+      };
+      case 'bounced': return { chip: 'Bounced', cls: 'is-bad', bad: true, detail: `${r.recipient} rejected it${r.last_error ? ' · ' + r.last_error : ''} — check the address with the customer and resend.` };
+      case 'canceled': return { chip: 'Not sent', cls: '', detail: r.last_error || '' };
+      default: return { chip: r.status, cls: '', detail: r.last_error || '' };
+    }
+  }
+
+  function renderSetupEmails(o){
+    const rows = o.setup_emails || [];
+    if(!rows.length) return '';
+    return `<div class="ao-setup">${rows.map(r => {
+      const v = setupStatusView(r);
+      const label = rows.length > 1 ? `Setup email — ${escAttr(r.product_name || 'product')}` : 'Setup email';
+      const resend = r.status === 'sending' ? '' :
+        `<button type="button" class="ao-track-btn" data-act="setup-resend" data-id="${escAttr(o.id)}" data-product="${escAttr(r.product_id)}">${r.status === 'sent' || r.status === 'delivered' ? 'Resend' : 'Send now'}</button>`;
+      return `<div class="ao-setup-row">
+        <span class="ao-setup-label">${label}</span>
+        <span class="ao-setup-chip ${v.cls}">${escAttr(v.chip)}</span>
+        <span class="ao-setup-detail${v.bad ? ' is-bad' : ''}">${escAttr(v.detail)}</span>
+        ${resend}
+      </div>`;
+    }).join('')}</div>`;
+  }
+
+  async function resendSetup(orderId, productId, btn){
+    const o = ordersCache.find(x => x.id === orderId);
+    const row = o && (o.setup_emails || []).find(r => String(r.product_id) === String(productId));
+    const current = (row && row.recipient) || (o && o.customer_email) || '';
+    const email = window.prompt('Send the setup email to this address (correct it if needed):', current);
+    if(email === null) return;
+    const trimmed = email.trim();
+    if(!trimmed) return;
+    if(btn){ btn.disabled = true; btn.textContent = 'Sending…'; }
+    try{
+      const data = await apiSend(API.resendSetupEmail, 'POST', { orderId, productId: Number(productId), email: trimmed });
+      applyUpdatedOrder(orderId, data && data.order);
+    }catch(e){
+      window.alert('Could not send the setup email: ' + e.message);
+      if(btn){ btn.disabled = false; btn.textContent = 'Send now'; }
+      loadOrders();
+    }
   }
 
   function renderOrderCard(o){
@@ -1762,6 +1833,7 @@
     const badges = [`<span class="ao-badge is-${displayStatus}">${escAttr(displayStatus)}</span>`];
     if(!refunded && o.completed_at) badges.push(`<span class="ao-badge is-completed">Completed</span>`);
     if(!refunded && o.uneditable) badges.push(`<span class="ao-badge is-locked">Locked</span>`);
+    if((o.setup_emails || []).some(setupNeedsAttention)) badges.push(`<span class="ao-badge is-failed">Setup email ✗</span>`);
 
     const refundedNote = (o.amount_refunded_cents || 0) > 0
       ? `<span class="ao-refunded">${money(o.amount_refunded_cents)} refunded</span>` : '';
@@ -1816,6 +1888,7 @@
         <span class="ao-actions">${completeHtml}${lockHtml}</span>
       </div>
       ${trackRow}
+      ${renderSetupEmails(o)}
     </article>`;
   }
 
@@ -1823,7 +1896,8 @@
   function applyUpdatedOrder(orderId, updated){
     if(!updated) return;
     const i = ordersCache.findIndex(o => o.id === orderId);
-    if(i >= 0) ordersCache[i] = updated;
+    // Other order actions don't return the setup-email status; keep the one we have.
+    if(i >= 0) ordersCache[i] = updated.setup_emails ? updated : { ...updated, setup_emails: ordersCache[i].setup_emails || [] };
     renderOrders();
   }
 
@@ -2153,6 +2227,7 @@
         saveTracking(btn.dataset.id, input ? input.value.trim() : '', btn);
       }
       else if(btn.dataset.act === 'create-label') createLabel(btn.dataset.id, btn);
+      else if(btn.dataset.act === 'setup-resend') resendSetup(btn.dataset.id, btn.dataset.product, btn);
     });
     const refresh = document.getElementById('admin-order-refresh');
     if(refresh) refresh.addEventListener('click', () => loadOrders());

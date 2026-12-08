@@ -10,6 +10,8 @@ import { createHmac } from "node:crypto";
 // client never connects in these tests.
 process.env.SUPABASE_URL ||= "http://localhost:54321";
 process.env.SUPABASE_SERVICE_ROLE_KEY ||= "test-service-role-key";
+// emailService reads its key at load; fetch is mocked in the tests that send.
+process.env.BREVO_API_KEY ||= "test-key";
 
 const { normalizePhone, validateCustomerDetails } = await import("../src/lib/customer.js");
 const { calculateTaxCents } = await import("../src/services/taxService.js");
@@ -21,8 +23,16 @@ const { versionAssets, contentHash } = await import("../src/lib/assets.js");
 const { inlinePartials } = await import("../src/lib/partials.js");
 const { optimizedImage } = await import("../src/lib/images.js");
 const { planArrangement } = await import("../src/lib/productArrangement.js");
-const { renderSetupBodyHtml, setupEmailSubject, newlyAddedProductIds, distinctProductIds, cleanSetupText } =
-  await import("../src/lib/setupEmail.js");
+const {
+  renderSetupBodyHtml,
+  setupEmailSubject,
+  newlyAddedProductIds,
+  distinctProductIds,
+  cleanSetupText,
+  classifyBrevoEvent,
+  normalizeMessageId,
+  asBrevoEvents,
+} = await import("../src/lib/setupEmail.js");
 
 test("normalizePhone: Canadian numbers to +1XXXXXXXXXX, rejects bad input", () => {
   assert.equal(normalizePhone("(416) 322-3444"), "+14163223444");
@@ -226,4 +236,47 @@ test("setup email: one per product, and only products newly added by an edit", (
     [3],
   );
   assert.deepEqual(newlyAddedProductIds([{ product_id: 1 }], [{ product_id: 1 }]), []);
+});
+
+test("Brevo events: delivery outcomes and message ids", () => {
+  assert.equal(classifyBrevoEvent("delivered"), "delivered");
+  for (const e of ["hard_bounce", "hardBounce", "invalid_email", "invalid", "blocked", "error"]) {
+    assert.equal(classifyBrevoEvent(e), "bounced", e);
+  }
+  assert.equal(classifyBrevoEvent("soft_bounce"), "delayed");
+  assert.equal(classifyBrevoEvent("deferred"), "delayed");
+  assert.equal(classifyBrevoEvent("opened"), null);
+  assert.equal(classifyBrevoEvent(undefined), null);
+  assert.equal(normalizeMessageId("<20261208.123@smtp-relay.mailin.fr>"), "20261208.123@smtp-relay.mailin.fr");
+  assert.equal(normalizeMessageId("abc@x"), "abc@x");
+  assert.equal(asBrevoEvents({ event: "delivered" }).length, 1);
+  assert.equal(asBrevoEvents([{ event: "delivered" }, null, 5]).length, 1);
+  assert.equal(asBrevoEvents(null).length, 0);
+});
+
+test("sendBrevoEmail: retries a temporary failure, not a rejected request", async () => {
+  const { sendBrevoEmail, BrevoSendError } = await import("../src/services/emailService.js");
+  const realFetch = globalThis.fetch;
+  const msg = { to: [{ email: "a@b.co" }], subject: "s", html: "<p>h</p>" };
+  try {
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return calls === 1
+        ? new Response("busy", { status: 503 })
+        : new Response(JSON.stringify({ messageId: "<m1@brevo>" }), { status: 201 });
+    }) as typeof fetch;
+    assert.deepEqual(await sendBrevoEmail(msg), { messageId: "<m1@brevo>" });
+    assert.equal(calls, 2);
+
+    calls = 0;
+    globalThis.fetch = (async () => {
+      calls++;
+      return new Response('{"message":"invalid email"}', { status: 400 });
+    }) as typeof fetch;
+    await assert.rejects(sendBrevoEmail(msg), (err: unknown) => err instanceof BrevoSendError && !err.retryable && err.status === 400);
+    assert.equal(calls, 1);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

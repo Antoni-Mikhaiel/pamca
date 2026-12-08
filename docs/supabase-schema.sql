@@ -62,6 +62,12 @@ update products set sort_order = id where sort_order = 0;
 -- An empty subject falls back to "Getting started with your <product name>".
 alter table products add column if not exists setup_email_subject text not null default '';
 alter table products add column if not exists setup_email_body text not null default '';
+-- When the setup email was switched on (body went from empty to filled; cleared when
+-- emptied). The daily safety-net sweep only covers orders placed after this, so
+-- filling in a product's setup text never mass-mails its earlier buyers.
+alter table products add column if not exists setup_email_enabled_at timestamptz;
+update products set setup_email_enabled_at = now()
+  where setup_email_body <> '' and setup_email_enabled_at is null;
 
 -- Singleton content documents edited in the admin (Minor Ailments pillars, Incident report).
 -- Each row is one JSON document keyed by name (e.g. 'pillars', 'incident_report').
@@ -335,6 +341,62 @@ create table if not exists rate_limits (
 );
 
 alter table rate_limits enable row level security;
+
+-- ---------------------------------------------------------------------------
+-- Setup-email outbox (src/services/setupEmailService.ts). One row per paid order ×
+-- product that has a setup email. The row is written *before* any send is tried,
+-- so a send that fails (or a function that dies mid-way) is never lost: the cron
+-- and the admin "Resend" button pick it up again.
+--   status: pending   queued, not tried yet
+--           sending   claimed by a worker (stale after 10 min → retried)
+--           failed    last try failed; retried by the cron (see attempts)
+--           sent      Brevo accepted it (message_id below)
+--           delivered Brevo reported delivery to the recipient's mail server
+--           bounced   Brevo reported a hard bounce / invalid / blocked address
+--           canceled  not needed any more (order refunded / product removed)
+-- ---------------------------------------------------------------------------
+create table if not exists setup_email_sends (
+  id uuid primary key default gen_random_uuid(),
+  order_id uuid not null references orders(id) on delete cascade,
+  product_id bigint not null,
+  product_name text not null default '',
+  recipient text not null,
+  status text not null default 'pending',
+  attempts integer not null default 0,
+  last_error text,
+  message_id text,
+  claimed_at timestamptz,
+  sent_at timestamptz,
+  delivered_at timestamptz,
+  alerted_at timestamptz,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (order_id, product_id)
+);
+create index if not exists setup_email_sends_status_idx on setup_email_sends(status);
+create index if not exists setup_email_sends_message_id_idx on setup_email_sends(message_id);
+
+alter table setup_email_sends enable row level security;
+
+-- Retry schedule. Vercel's Hobby cron only runs daily, so Supabase pg_cron calls
+-- /api/cron/setup-emails every 10 minutes (retries + safety-net sweep). The cron
+-- secret lives in Supabase Vault, not in the job text. Set up once (replace the
+-- placeholders; never commit the real secret):
+--
+--   create extension if not exists pg_cron;
+--   create extension if not exists pg_net;
+--   select vault.create_secret('<CRON_SECRET>', 'pamca_cron_secret');
+--   select cron.schedule('pamca-setup-emails', '*/10 * * * *', $job$
+--     select net.http_get(
+--       url := '<SITE_URL>/api/cron/setup-emails',
+--       headers := jsonb_build_object('Authorization', 'Bearer ' ||
+--         (select decrypted_secret from vault.decrypted_secrets where name = 'pamca_cron_secret')),
+--       timeout_milliseconds := 60000
+--     );
+--   $job$);
+--
+-- Check it: select * from cron.job_run_details order by start_time desc limit 5;
+--           select status_code, created from net._http_response order by created desc limit 5;
 
 -- Atomically records one hit for `p_key` and returns the hit count in the current
 -- window (starting a fresh window once the previous one has expired).

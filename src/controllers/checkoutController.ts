@@ -12,7 +12,8 @@ import {
   getOrderRecordById,
 } from "../services/orderService.js";
 import { applyEditBySquareOrderId } from "../services/orderEditService.js";
-import { sendPurchaseEmails, sendProductSetupEmails } from "../services/emailService.js";
+import { sendPurchaseEmails } from "../services/emailService.js";
+import { enqueueSetupEmails, processSetupEmailsForOrder } from "../services/setupEmailService.js";
 import { updateProfile } from "../services/profileService.js";
 import {
   createPaymentLink,
@@ -318,6 +319,16 @@ export async function handleWebhook(req: ApiRequest, res: ApiResponse): Promise<
     if (payment?.order_id && payment.status === "COMPLETED") {
       const result = await markOrderPaidBySquareOrderId(String(payment.order_id), String(payment.id ?? ""));
       if (result) {
+        // Queue the setup emails first (a quick DB write): once queued they can't be
+        // lost — if sending below fails or this function dies, the cron retries them.
+        let setupQueued = false;
+        try {
+          await enqueueSetupEmails(result.orderId);
+          setupQueued = true;
+        } catch (err) {
+          // The cron's safety-net sweep will still find this order.
+          console.error(`[webhook] queueing setup emails failed for order ${result.orderId}:`, err);
+        }
         try {
           await applyStockForOrder(result.orderId);
         } catch {
@@ -326,9 +337,8 @@ export async function handleWebhook(req: ApiRequest, res: ApiResponse): Promise<
         }
         // Confirmation emails (owner + customer). markOrderPaid... only returns a
         // result on the first paid transition, so these send exactly once.
-        let record: Awaited<ReturnType<typeof getOrderRecordById>> = null;
         try {
-          record = await getOrderRecordById(result.orderId);
+          const record = await getOrderRecordById(result.orderId);
           if (record) await sendPurchaseEmails(record);
         } catch (err) {
           // Email is best-effort; never fail the webhook over it.
@@ -344,9 +354,9 @@ export async function handleWebhook(req: ApiRequest, res: ApiResponse): Promise<
         // Setup instructions for any product on the order that has them (e.g. a
         // subscription) — a separate email, sent once as well. Last, so a slow send
         // can never hold up the receipt or the cart clearing above.
-        if (record) {
+        if (setupQueued) {
           try {
-            await sendProductSetupEmails(record);
+            await processSetupEmailsForOrder(result.orderId);
           } catch (err) {
             console.error(`[webhook] setup emails failed for order ${result.orderId}:`, err);
           }

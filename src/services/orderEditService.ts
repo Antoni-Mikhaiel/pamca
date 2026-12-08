@@ -24,7 +24,8 @@ import {
   isSquareConfigured,
   SquareLineItem,
 } from "./squareService.js";
-import { sendRefundAdminEmail, sendOrderEditedEmails, sendProductSetupEmails } from "./emailService.js";
+import { sendRefundAdminEmail, sendOrderEditedEmails } from "./emailService.js";
+import { enqueueSetupEmails, processSetupEmailsForOrder } from "./setupEmailService.js";
 import { newlyAddedProductIds } from "../lib/setupEmail.js";
 import { calculateTaxCents } from "./taxService.js";
 
@@ -324,16 +325,19 @@ async function commitEditLocked(order: FullOrder, edit: OrderEditRequest): Promi
   await applyItemsAndStock(order, plan.newItems);
   await updateOrderTotal(order.id, plan.newTotalCents, plan.newSubtotalCents, plan.newTaxCents);
 
-  // Email the owner + customer the updated order (best-effort), plus the setup
-  // email of any product the edit added.
+  // Email the owner + customer the updated order (best-effort).
   try {
     const record = await getOrderRecordById(order.id);
-    if (record) {
-      await sendOrderEditedEmails(record);
-      await sendProductSetupEmails(record, newlyAddedProductIds(order.items, plan.newItems));
-    }
+    if (record) await sendOrderEditedEmails(record);
   } catch (err) {
     console.error(`[order-edit] update email failed for order ${order.id}:`, err);
+  }
+  // Setup email for any product the edit added (queued, then sent; the cron retries).
+  try {
+    const added = newlyAddedProductIds(order.items, plan.newItems);
+    if (added.length && (await enqueueSetupEmails(order.id, added)) > 0) await processSetupEmailsForOrder(order.id);
+  } catch (err) {
+    console.error(`[order-edit] setup email failed for order ${order.id}:`, err);
   }
 
   return { applied: true, refundedCents };
@@ -387,16 +391,19 @@ export async function applyEditBySquareOrderId(squareOrderId: string, squarePaym
     newTaxCents,
   );
 
-  // Email the owner + customer the updated order (best-effort), plus the setup
-  // email of any product the edit added.
+  // Email the owner + customer the updated order (best-effort).
   try {
     const record = await getOrderRecordById(order.id);
-    if (record) {
-      await sendOrderEditedEmails(record);
-      await sendProductSetupEmails(record, newlyAddedProductIds(order.items, newItems));
-    }
+    if (record) await sendOrderEditedEmails(record);
   } catch (err) {
     console.error(`[order-edit] update email failed for order ${order.id}:`, err);
+  }
+  // Setup email for any product the edit added (queued, then sent; the cron retries).
+  try {
+    const added = newlyAddedProductIds(order.items, newItems);
+    if (added.length && (await enqueueSetupEmails(order.id, added)) > 0) await processSetupEmailsForOrder(order.id);
+  } catch (err) {
+    console.error(`[order-edit] setup email failed for order ${order.id}:`, err);
   }
 
   return true;

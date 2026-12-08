@@ -1664,6 +1664,18 @@
     .ao-track-btn { border: 1px solid var(--signal); background: var(--surface); color: var(--signal-deep); border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
     .ao-track-btn:hover { background: var(--signal); color: #fff; }
     .ao-track-btn[disabled] { opacity: 0.5; cursor: default; }
+    /* Setup email status on an order (sent / delivered / failed …) + resend */
+    .ao-setup { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; }
+    .ao-setup-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .ao-setup-label { font-weight: 600; font-size: 0.85rem; color: var(--ink-soft); }
+    .ao-setup-chip { font-size: 0.72rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; padding: 3px 10px; border-radius: 999px; background: var(--paper-2); color: var(--ink-soft); }
+    .ao-setup-chip.is-ok { background: #d4edda; color: #155724; }
+    .ao-setup-chip.is-wait { background: #fff3cd; color: #856404; }
+    .ao-setup-chip.is-bad { background: #f8d7da; color: #721c24; }
+    .ao-setup-detail { flex: 1 1 220px; min-width: 0; font-size: 0.8rem; color: var(--ink-faint); overflow-wrap: anywhere; }
+    .ao-setup-detail.is-bad { color: var(--ember); }
+    .ao-setup-alert { margin: 0 0 14px; padding: 12px 16px; border-radius: var(--radius-sm); background: #f8d7da; color: #721c24; font-weight: 600; font-size: 0.9rem; }
+    .ao-setup-alert[hidden] { display: none; }
     .ao-lock-btn { border: 1px solid var(--line-strong); background: var(--surface); color: var(--ink); border-radius: 8px; padding: 8px 14px; font-weight: 600; cursor: pointer; font-size: 0.85rem; }
     .ao-lock-btn:hover { border-color: var(--signal); color: var(--signal-deep); }
     .ao-lock-btn[disabled] { opacity: 0.5; cursor: default; }
@@ -1873,6 +1885,8 @@
             <button class="button" type="button" id="admin-order-invoice">Invoice</button>
             <button class="button" type="button" id="admin-order-refresh">Refresh</button>
           </div>
+
+          <div id="admin-setup-alert" class="ao-setup-alert" role="status" hidden></div>
 
           <div id="admin-orders-list" class="ao-list">
             <!-- order cards rendered by admin.js -->

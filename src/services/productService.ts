@@ -331,6 +331,18 @@ export async function upsertProduct(input: AdminProductInput): Promise<AdminProd
     // Keep the existing slug/redirect_path on edit so live product URLs stay stable.
     delete row.slug;
     delete row.redirect_path;
+    if (row.setup_email_body !== undefined) {
+      // Stamp when the setup email is switched on (kept while it stays on, cleared
+      // when emptied) — the outbox's safety-net sweep only covers later orders.
+      const { data: current, error: currentErr } = await supabase
+        .from("products")
+        .select("setup_email_enabled_at")
+        .eq("id", input.id)
+        .maybeSingle();
+      if (currentErr) throw currentErr;
+      const enabledAt = (current as { setup_email_enabled_at: string | null } | null)?.setup_email_enabled_at ?? null;
+      row.setup_email_enabled_at = row.setup_email_body ? enabledAt ?? new Date().toISOString() : null;
+    }
     const { data, error } = await supabase
       .from("products")
       .update(row)
@@ -344,6 +356,7 @@ export async function upsertProduct(input: AdminProductInput): Promise<AdminProd
   const slug = await generateUniqueSlug(input.name, null);
   row.slug = slug;
   row.redirect_path = `/${slug}`;
+  if (row.setup_email_body) row.setup_email_enabled_at = new Date().toISOString();
   // New products go to the end of the shop listing.
   row.sort_order = (await maxSortOrder()) + 1;
   const { data, error } = await supabase

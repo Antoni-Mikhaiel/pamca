@@ -11,6 +11,7 @@ import {
   EDIT_WINDOW_MS,
 } from "../services/orderService.js";
 import { getDashboardStats } from "../services/dashboardService.js";
+import { listSetupEmailsForOrders } from "../services/setupEmailService.js";
 import { getProductShippingInfo } from "../services/productService.js";
 import {
   createNonContractShipment,
@@ -33,7 +34,18 @@ export async function handleAdminDashboard(req: ApiRequest, res: ApiResponse): P
 export async function handleAdminListOrders(req: ApiRequest, res: ApiResponse): Promise<void> {
   if (!(await requireAdmin(req, res))) return;
   const orders = (await listAllOrders()).filter((o) => o.status !== "pending");
-  res.status(200).json({ success: true, data: { orders } });
+  // Each order's setup-email status (sent / delivered / failed …) for the admin list.
+  // A failure here must not hide the orders themselves.
+  let setup = new Map<string, unknown[]>();
+  try {
+    setup = await listSetupEmailsForOrders(orders.map((o) => o.id));
+  } catch (err) {
+    console.error("[admin orders] setup email status failed:", err);
+  }
+  res.status(200).json({
+    success: true,
+    data: { orders: orders.map((o) => ({ ...o, setup_emails: setup.get(o.id) ?? [] })) },
+  });
 }
 
 /**

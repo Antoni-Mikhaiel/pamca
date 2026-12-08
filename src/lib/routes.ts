@@ -21,6 +21,7 @@ import {
   handleSetupEmailTest,
 } from "../controllers/adminProductController.js";
 import { handleCreateCheckout, handleWebhook, handleGetShippingRates } from "../controllers/checkoutController.js";
+import { handleSetupEmailCron, handleBrevoWebhook, handleAdminResendSetupEmail } from "../controllers/setupEmailController.js";
 import { handleGetProfile, handleUpdateProfile, handleLookupOrder } from "../controllers/profileController.js";
 import {
   handleAdminListOrders,
@@ -128,10 +129,14 @@ const routes: Route[] = [
   { method: "POST", pattern: /^\/api\/admin\/orders\/complete$/, handler: handleAdminCompleteOrder },
   { method: "POST", pattern: /^\/api\/admin\/orders\/tracking$/, handler: handleAdminSetTracking },
   { method: "POST", pattern: /^\/api\/admin\/orders\/label$/, handler: handleAdminCreateLabel },
+  { method: "POST", pattern: /^\/api\/admin\/orders\/setup-email\/resend$/, handler: handleAdminResendSetupEmail },
   { method: "GET", pattern: /^\/api\/admin\/dashboard$/, handler: handleAdminDashboard },
   // Invoked by the Vercel cron in vercel.json, not by the frontend. Guarded by CRON_SECRET.
   { method: "GET", pattern: /^\/api\/cron\/keepalive$/, handler: handleKeepalive },
   { method: "GET", pattern: /^\/api\/cron\/cleanup$/, handler: handleCleanup },
+  { method: "GET", pattern: /^\/api\/cron\/setup-emails$/, handler: handleSetupEmailCron },
+  // Brevo delivery events for setup emails; authenticated by ?token=BREVO_WEBHOOK_SECRET.
+  { method: "POST", pattern: /^\/api\/webhooks\/brevo$/, handler: handleBrevoWebhook },
   // Server-rendered pages, reached via vercel.json rewrites (/products/:slug, /pharmacy-products, /sitemap.xml).
   { method: "GET", pattern: /^\/api\/pages\/product\/([^/]+)$/, handler: handleProductPage, param: "slug" },
   { method: "GET", pattern: /^\/api\/pages\/products$/, handler: handleProductsListPage },

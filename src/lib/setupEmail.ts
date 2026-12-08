@@ -137,3 +137,39 @@ export function newlyAddedProductIds(
 export function distinctProductIds(items: Array<{ product_id?: number | null }>): number[] {
   return [...new Set(items.map((i) => Number(i.product_id)).filter((id) => Number.isInteger(id) && id > 0))];
 }
+
+// ------------------------------- outbox rules -------------------------------
+
+/** Automatic tries before the cron stops retrying a failed setup email (admin can still resend). */
+export const SETUP_MAX_ATTEMPTS = 10;
+/** After this many failed tries (or a bounce) the shop owner is emailed an alert, once. */
+export const SETUP_ALERT_AFTER_ATTEMPTS = 3;
+/** A row stuck in 'sending' this long (the worker died mid-send) is retried. */
+export const SETUP_STALE_SENDING_MS = 10 * 60 * 1000;
+/** The safety-net sweep looks back this far for paid orders missing their setup email. */
+export const SETUP_SWEEP_LOOKBACK_MS = 14 * 24 * 60 * 60 * 1000;
+
+/** Brevo message ids come as "<id@host>" from the send API and the webhook alike; compare without the brackets. */
+export function normalizeMessageId(value: unknown): string {
+  return String(value ?? "").trim().replace(/^<|>$/g, "");
+}
+
+export type DeliveryOutcome = "delivered" | "bounced" | "delayed";
+
+/**
+ * Maps a Brevo transactional webhook event name to what it means for a setup email.
+ * Opens/clicks/etc. return null (ignored).
+ */
+export function classifyBrevoEvent(event: unknown): DeliveryOutcome | null {
+  const e = String(event ?? "").toLowerCase().replace(/[^a-z]/g, "");
+  if (e === "delivered") return "delivered";
+  if (["hardbounce", "invalid", "invalidemail", "blocked", "error"].includes(e)) return "bounced";
+  if (["softbounce", "deferred"].includes(e)) return "delayed";
+  return null;
+}
+
+/** Brevo may post one event object or an array of them. */
+export function asBrevoEvents(body: unknown): Array<Record<string, unknown>> {
+  const list = Array.isArray(body) ? body : body && typeof body === "object" ? [body] : [];
+  return list.filter((e): e is Record<string, unknown> => !!e && typeof e === "object");
+}

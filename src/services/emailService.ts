@@ -1,7 +1,6 @@
 import { OrderRecord } from "../models/types.js";
 import { PICKUP_SERVICE_NAME } from "../lib/customer.js";
-import { distinctProductIds, renderSetupBodyHtml, renderSetupBodyText, setupEmailSubject } from "../lib/setupEmail.js";
-import { getProductSetupEmails } from "./productService.js";
+import { renderSetupBodyHtml, renderSetupBodyText, setupEmailSubject } from "../lib/setupEmail.js";
 
 // Centralized transactional email via Brevo. `sendBrevoEmail` is the single place
 // that talks to Brevo; the contact form and the order/refund notifications all use it.
@@ -39,27 +38,70 @@ export function isEmailConfigured(): boolean {
   return Boolean(brevoApiKey);
 }
 
-/** Sends one email through Brevo's transactional API. Throws if not configured or on a non-2xx. */
-export async function sendBrevoEmail(msg: BrevoMessage): Promise<void> {
-  if (!brevoApiKey) throw new Error("BREVO_API_KEY is not configured");
+/** A failed Brevo send. `retryable` = worth trying again later (network, timeout, 429, 5xx). */
+export class BrevoSendError extends Error {
+  constructor(
+    message: string,
+    readonly status: number | null,
+    readonly retryable: boolean,
+  ) {
+    super(message);
+    this.name = "BrevoSendError";
+  }
+}
 
-  const response = await fetch("https://api.brevo.com/v3/smtp/email", {
-    method: "POST",
-    headers: { "api-key": brevoApiKey, "Content-Type": "application/json", accept: "application/json" },
-    body: JSON.stringify({
-      sender: { email: fromEmail, name: fromName },
-      to: msg.to,
-      ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
-      subject: msg.subject,
-      htmlContent: msg.html,
-      ...(msg.text ? { textContent: msg.text } : {}),
-    }),
-    signal: AbortSignal.timeout(10_000),
-  });
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+async function sendBrevoOnce(msg: BrevoMessage): Promise<{ messageId: string | null }> {
+  let response: Response;
+  try {
+    response = await fetch("https://api.brevo.com/v3/smtp/email", {
+      method: "POST",
+      headers: { "api-key": brevoApiKey, "Content-Type": "application/json", accept: "application/json" },
+      body: JSON.stringify({
+        sender: { email: fromEmail, name: fromName },
+        to: msg.to,
+        ...(msg.replyTo ? { replyTo: msg.replyTo } : {}),
+        subject: msg.subject,
+        htmlContent: msg.html,
+        ...(msg.text ? { textContent: msg.text } : {}),
+      }),
+      signal: AbortSignal.timeout(10_000),
+    });
+  } catch (err) {
+    // Network error or timeout — Brevo may be briefly unreachable.
+    throw new BrevoSendError(`Brevo request failed: ${err instanceof Error ? err.message : String(err)}`, null, true);
+  }
 
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
-    throw new Error(`Brevo email send failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`);
+    const retryable = response.status === 429 || response.status >= 500;
+    throw new BrevoSendError(
+      `Brevo email send failed (${response.status})${detail ? `: ${detail.slice(0, 200)}` : ""}`,
+      response.status,
+      retryable,
+    );
+  }
+  const json = (await response.json().catch(() => ({}))) as { messageId?: unknown; messageIds?: unknown };
+  const id = typeof json.messageId === "string" ? json.messageId : Array.isArray(json.messageIds) ? json.messageIds[0] : null;
+  return { messageId: typeof id === "string" ? id : null };
+}
+
+/**
+ * Sends one email through Brevo's transactional API and returns Brevo's message id.
+ * A temporary failure (network, timeout, 429, 5xx) is retried `retries` times after
+ * a short pause. Throws BrevoSendError if not configured or when every try fails.
+ */
+export async function sendBrevoEmail(msg: BrevoMessage, opts: { retries?: number } = {}): Promise<{ messageId: string | null }> {
+  if (!brevoApiKey) throw new BrevoSendError("BREVO_API_KEY is not configured", null, true);
+  const retries = opts.retries ?? 1;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await sendBrevoOnce(msg);
+    } catch (err) {
+      if (!(err instanceof BrevoSendError) || !err.retryable || attempt >= retries) throw err;
+      await sleep(1500 * (attempt + 1));
+    }
   }
 }
 
@@ -381,34 +423,41 @@ export function buildSetupEmail(params: {
 }
 
 /**
- * Sends the customer the setup email of every product on the order that has one
- * (one email per product, whatever the quantity). Pass `onlyProductIds` to limit it
- * to some products — after an order edit, only the ones that were just added.
- * Best-effort per product: one failed send never blocks the others.
+ * Tells the shop owner that a customer's setup email didn't get through (bounced,
+ * or kept failing), with what they need to reach the customer another way.
  */
-export async function sendProductSetupEmails(order: OrderRecord, onlyProductIds?: number[]): Promise<void> {
-  if (!order.customer_email) return;
-  const ids = onlyProductIds ?? distinctProductIds(order.items || []);
-  if (ids.length === 0) return;
-  const setups = await getProductSetupEmails(ids);
-  for (const setup of setups) {
-    const email = buildSetupEmail({
-      firstName: order.customer_first_name,
-      productName: setup.name,
-      subject: setup.subject,
-      body: setup.body,
-      purchaseId: order.purchase_id,
-    });
-    try {
-      await sendBrevoEmail({
-        to: [{ email: order.customer_email, name: customerName(order) }],
-        subject: email.subject,
-        html: email.html,
-        text: email.text,
-        replyTo: { email: adminEmail },
-      });
-    } catch (err) {
-      console.error(`[email] setup email for product ${setup.id} failed for #${order.purchase_id ?? ""}:`, err);
-    }
-  }
+export async function sendSetupProblemAlert(params: {
+  purchaseId: string | null;
+  customerName: string;
+  customerEmail: string;
+  customerPhone: string | null;
+  productName: string;
+  problem: string;
+}): Promise<void> {
+  const html = shell(
+    `Setup email not delivered — #${params.purchaseId ?? ""}`,
+    `<p style="margin:0 0 14px;">The <strong>${escapeHtml(params.productName)}</strong> setup email for this order <strong style="color:#b02a37;">did not reach the customer</strong>.</p>
+     <table style="font-size:14px;color:#333;line-height:1.6;margin:8px 0 14px;">
+       <tr><td style="color:#888;padding-right:12px;">Purchase ID</td><td>${escapeHtml(params.purchaseId || "—")}</td></tr>
+       <tr><td style="color:#888;padding-right:12px;">Customer</td><td>${escapeHtml(params.customerName)}</td></tr>
+       <tr><td style="color:#888;padding-right:12px;">Email</td><td>${escapeHtml(params.customerEmail)}</td></tr>
+       <tr><td style="color:#888;padding-right:12px;">Phone</td><td>${escapeHtml(params.customerPhone || "—")}</td></tr>
+       <tr><td style="color:#888;padding-right:12px;">Problem</td><td>${escapeHtml(params.problem)}</td></tr>
+     </table>
+     <p style="margin:0;">Check the email address with the customer, then use <strong>Resend setup email</strong> on the order in the admin Orders tab (you can send it to a corrected address there).</p>`,
+  );
+  await sendBrevoEmail(
+    {
+      to: [{ email: adminEmail }],
+      subject: `ACTION NEEDED — setup email not delivered — #${params.purchaseId ?? ""} — ${params.customerName}`,
+      html,
+      replyTo: { email: params.customerEmail, name: params.customerName },
+    },
+    { retries: 2 },
+  );
+}
+
+/** The shop owner's address (receives order notifications and setup-email alerts). */
+export function ownerEmail(): string {
+  return adminEmail;
 }

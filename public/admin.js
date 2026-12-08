@@ -1949,14 +1949,14 @@
     if(countEl) countEl.textContent = `${rows.length} order${rows.length === 1 ? '' : 's'}`;
 
     const head = `<thead><tr>
-        <th>Order ID</th><th>Date</th><th>Customer</th>
+        <th>Order ID</th><th>Date</th><th>Customer</th><th>Email</th>
         <th>Items — qty × unit price</th>
         <th>Subtotal</th><th>HST</th><th>Shipping</th><th>Total</th>
       </tr></thead>`;
 
     if(!rows.length){
       const msg = ordersCache.length ? 'No orders in the selected date range.' : 'No orders yet.';
-      table.innerHTML = head + `<tbody><tr><td colspan="8" class="inv-empty">${msg}</td></tr></tbody>`;
+      table.innerHTML = head + `<tbody><tr><td colspan="9" class="inv-empty">${msg}</td></tr></tbody>`;
       return;
     }
 
@@ -1980,6 +1980,7 @@
           <td>${escAttr(r.id)}</td>
           <td>${escAttr(r.date)}</td>
           <td>${escAttr(r.customer)}</td>
+          <td class="inv-email">${r.email ? escAttr(r.email).replace('@', '<wbr>@') : '—'}</td>
           <td class="inv-items">${itemsHtml}</td>
           <td class="inv-num">${fmtMoney(r.subtotalCents / 100)}</td>
           <td class="inv-num">${hstHtml}</td>

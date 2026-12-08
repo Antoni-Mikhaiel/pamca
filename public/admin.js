@@ -1856,7 +1856,8 @@
   // ---------------------------------------------------------------------------
   // Invoice sheet — a spreadsheet-style view of every order (one row per order),
   // with each order's items listed as "qty × name — $unit ea", plus HST and
-  // shipping, and a CSV export that opens in Excel.
+  // shipping, and a CSV export that opens in Excel (with a customer Email column
+  // so the admin can mail-merge / group-email the customers).
   // ---------------------------------------------------------------------------
   function invItemUnitCents(it){
     // The stored singular price; fall back to line total ÷ quantity for older rows.
@@ -1918,6 +1919,7 @@
       id: o.purchase_id || o.id || '—',
       date: o.created_at ? new Date(o.created_at).toLocaleDateString() : '',
       customer: `${o.customer_first_name || ''} ${o.customer_last_name || ''}`.trim() || '—',
+      email: String(o.customer_email || '').trim(),
       items: (o.items || []).map(it => ({
         qty: Number(it.quantity) || 0,
         label: invItemLabel(it),
@@ -1997,7 +1999,7 @@
 
   function exportInvoiceCsv(){
     const rows = invoiceRows();
-    const header = ['Order ID', 'Date', 'Customer', 'Items', 'Subtotal', 'HST %', 'HST', 'Shipping total', 'Shipping breakdown', 'Total'];
+    const header = ['Order ID', 'Date', 'Customer', 'Email', 'Items', 'Subtotal', 'HST %', 'HST', 'Shipping total', 'Shipping breakdown', 'Total'];
     const lines = [header.map(csvCell).join(',')];
     rows.forEach(r => {
       const itemsText = r.items.length
@@ -2007,7 +2009,7 @@
         ? r.shipping.map(l => `${invShipMethod(l.method)} — ${l.label}: ${fmtMoney(l.cents / 100)}`).join('\n')
         : r.shippingName;
       lines.push([
-        r.id, r.date, r.customer, itemsText,
+        r.id, r.date, r.customer, r.email, itemsText,
         fmtMoney(r.subtotalCents / 100), `${r.hstPercent}%`, fmtMoney(r.taxCents / 100),
         fmtMoney(r.shippingCents / 100), shipText, fmtMoney(r.totalCents / 100),
       ].map(csvCell).join(','));

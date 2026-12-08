@@ -2,11 +2,16 @@ import { supabase } from "../lib/supabase.js";
 import { AdminProductInput, Product, ProductOptionGroup, ProductVariation } from "../models/types.js";
 import { asVariants, buildCombinationKeys, totalVariantStock } from "../lib/variants.js";
 import { ArrangementRequest, ArrangementRow, planArrangement } from "../lib/productArrangement.js";
+import { cleanSetupText, SETUP_BODY_MAX, SETUP_SUBJECT_MAX } from "../lib/setupEmail.js";
 
 const PRODUCT_COLUMNS =
   "id, slug, name, description, image_url, price_regular, price_sale, is_on_sale, cost_price, weight_grams, " +
   "shipment_method, third_party_shipping_price, redirect_path, " +
   "status, images, sale_percent, sale_start, sale_end, stock, key_features, option_groups, variants, sort_order, listed";
+
+// The setup email is admin-only content, so it is read only by the admin product
+// endpoints (and the order emails) — never by the public product reads above.
+const ADMIN_PRODUCT_COLUMNS = PRODUCT_COLUMNS + ", setup_email_subject, setup_email_body";
 
 /** Normalizes a stored/entered shipment method to one of the two supported values. */
 export function normalizeShipmentMethod(value: unknown): "canada_post" | "third_party" {
@@ -219,7 +224,8 @@ export function toPublicProduct<T extends Product>(product: T): Omit<T, "cost_pr
 
 // ----------------------------- Admin CRUD -----------------------------
 
-function toAdminShape(p: Product): AdminProductInput & { id: number } {
+function toAdminShape(row: Record<string, unknown>): AdminProductInput & { id: number } {
+  const p = mapRow(row);
   return {
     id: p.id,
     name: p.name,
@@ -241,6 +247,8 @@ function toAdminShape(p: Product): AdminProductInput & { id: number } {
     variants: p.variants,
     listed: p.listed,
     sortOrder: p.sort_order,
+    setupEmailSubject: String(row.setup_email_subject ?? ""),
+    setupEmailBody: String(row.setup_email_body ?? ""),
   };
 }
 
@@ -248,11 +256,11 @@ function toAdminShape(p: Product): AdminProductInput & { id: number } {
 export async function listProductsForAdmin(): Promise<(AdminProductInput & { id: number })[]> {
   const { data, error } = await supabase
     .from("products")
-    .select(PRODUCT_COLUMNS)
+    .select(ADMIN_PRODUCT_COLUMNS)
     .order("sort_order", { ascending: true })
     .order("id", { ascending: true });
   if (error) throw error;
-  return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => toAdminShape(mapRow(row)));
+  return ((data ?? []) as unknown as Record<string, unknown>[]).map((row) => toAdminShape(row));
 }
 
 function buildRow(input: AdminProductInput) {
@@ -306,6 +314,14 @@ function buildRow(input: AdminProductInput) {
     key_features: asStringArray(input.keyFeatures),
     option_groups: groups,
     redirect_path: `/${slug}`,
+    // Only written when the caller sent them, so a save that doesn't know about the
+    // setup email can never wipe it.
+    ...(input.setupEmailSubject !== undefined
+      ? { setup_email_subject: cleanSetupText(input.setupEmailSubject, SETUP_SUBJECT_MAX) }
+      : {}),
+    ...(input.setupEmailBody !== undefined
+      ? { setup_email_body: cleanSetupText(input.setupEmailBody, SETUP_BODY_MAX) }
+      : {}),
   };
 }
 
@@ -319,10 +335,10 @@ export async function upsertProduct(input: AdminProductInput): Promise<AdminProd
       .from("products")
       .update(row)
       .eq("id", input.id)
-      .select(PRODUCT_COLUMNS)
+      .select(ADMIN_PRODUCT_COLUMNS)
       .single();
     if (error) throw error;
-    return toAdminShape(mapRow(data as unknown as Record<string, unknown>));
+    return toAdminShape(data as unknown as Record<string, unknown>);
   }
   // New product: derive a unique slug from the name (first 2 words, then 3 on clash).
   const slug = await generateUniqueSlug(input.name, null);
@@ -333,10 +349,10 @@ export async function upsertProduct(input: AdminProductInput): Promise<AdminProd
   const { data, error } = await supabase
     .from("products")
     .insert(row)
-    .select(PRODUCT_COLUMNS)
+    .select(ADMIN_PRODUCT_COLUMNS)
     .single();
   if (error) throw error;
-  return toAdminShape(mapRow(data as unknown as Record<string, unknown>));
+  return toAdminShape(data as unknown as Record<string, unknown>);
 }
 
 async function maxSortOrder(): Promise<number> {
@@ -418,6 +434,34 @@ export async function getProductShippingInfo(ids: number[]): Promise<Map<number,
     });
   }
   return out;
+}
+
+export interface ProductSetupEmail {
+  id: number;
+  name: string;
+  subject: string;
+  body: string;
+}
+
+/** Setup emails for the given product ids — only products whose setup body is filled in. */
+export async function getProductSetupEmails(ids: number[]): Promise<ProductSetupEmail[]> {
+  const unique = [...new Set(ids.filter((id) => Number.isInteger(id) && id > 0))];
+  if (unique.length === 0) return [];
+  const { data, error } = await supabase
+    .from("products")
+    .select("id, name, setup_email_subject, setup_email_body")
+    .in("id", unique)
+    .neq("setup_email_body", "");
+  if (error) throw error;
+  return ((data ?? []) as Array<{ id: number; name: string | null; setup_email_subject: string | null; setup_email_body: string | null }>)
+    .map((row) => ({
+      id: Number(row.id),
+      name: String(row.name ?? ""),
+      subject: String(row.setup_email_subject ?? ""),
+      body: String(row.setup_email_body ?? "").trim(),
+    }))
+    .filter((p) => p.body)
+    .sort((a, b) => unique.indexOf(a.id) - unique.indexOf(b.id));
 }
 
 export interface ProductSitemapEntry {

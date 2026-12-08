@@ -55,6 +55,13 @@ alter table products add column if not exists listed boolean not null default tr
 -- Keep the existing (id) order for rows that have never been arranged. The app
 -- always writes positions >= 1, so this is a no-op on later runs.
 update products set sort_order = id where sort_order = 0;
+-- Optional "setup email" (e.g. how to register / set up a subscription). When the
+-- body is non-empty, every paid order containing the product sends the customer this
+-- email automatically, separate from the receipt (also when the product is added to
+-- an order by an edit). Admin-only: never selected by the public product reads.
+-- An empty subject falls back to "Getting started with your <product name>".
+alter table products add column if not exists setup_email_subject text not null default '';
+alter table products add column if not exists setup_email_body text not null default '';
 
 -- Singleton content documents edited in the admin (Minor Ailments pillars, Incident report).
 -- Each row is one JSON document keyed by name (e.g. 'pillars', 'incident_report').

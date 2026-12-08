@@ -9,6 +9,8 @@ import {
 } from "../services/productService.js";
 import { AdminProductInput, ProductOptionGroup, ProductVariantStock } from "../models/types.js";
 import { asVariants, buildCombinationKeys } from "../lib/variants.js";
+import { buildSetupEmail, isEmailConfigured, sendBrevoEmail } from "../services/emailService.js";
+import { cleanSetupText, SETUP_BODY_MAX, SETUP_SUBJECT_MAX } from "../lib/setupEmail.js";
 
 function sanitizeOptionGroups(value: unknown): ProductOptionGroup[] {
   if (!Array.isArray(value)) return [];
@@ -95,6 +97,8 @@ export async function handleSaveProduct(req: ApiRequest, res: ApiResponse): Prom
     keyFeatures: toStringArray(body.keyFeatures),
     optionGroups: sanitizeOptionGroups(body.optionGroups),
     variants: [],
+    ...(body.setupEmailSubject !== undefined ? { setupEmailSubject: String(body.setupEmailSubject ?? "") } : {}),
+    ...(body.setupEmailBody !== undefined ? { setupEmailBody: String(body.setupEmailBody ?? "") } : {}),
   };
   input.variants = sanitizeVariants(body.variants, input.optionGroups);
 
@@ -141,4 +145,44 @@ export async function handleArrangeProducts(req: ApiRequest, res: ApiResponse): 
 
   await arrangeProducts(items);
   res.status(200).json({ success: true, data: await listProductsForAdmin() });
+}
+
+/**
+ * POST /api/admin/products/setup-email-test — body `{ productName, subject, body }`.
+ * Sends the (possibly unsaved) setup email from the product editor to the signed-in
+ * admin's own address, so they can see exactly what customers will receive.
+ */
+export async function handleSetupEmailTest(req: ApiRequest, res: ApiResponse): Promise<void> {
+  const admin = await requireAdmin(req, res);
+  if (!admin) return;
+
+  const body = readJsonBody<{ productName?: unknown; subject?: unknown; body?: unknown }>(req);
+  const setupBody = cleanSetupText(body.body, SETUP_BODY_MAX);
+  if (!setupBody) {
+    res.status(400).json({ success: false, message: "Write the setup instructions first." });
+    return;
+  }
+  if (!admin.email) {
+    res.status(400).json({ success: false, message: "Your admin account has no email address." });
+    return;
+  }
+  if (!isEmailConfigured()) {
+    res.status(500).json({ success: false, message: "Email is not configured (BREVO_API_KEY missing)." });
+    return;
+  }
+
+  const email = buildSetupEmail({
+    firstName: null,
+    productName: String(body.productName ?? "").trim() || "Product",
+    subject: cleanSetupText(body.subject, SETUP_SUBJECT_MAX),
+    body: setupBody,
+    purchaseId: "123456",
+  });
+  await sendBrevoEmail({
+    to: [{ email: admin.email }],
+    subject: `[TEST] ${email.subject}`,
+    html: email.html,
+    text: email.text,
+  });
+  res.status(200).json({ success: true, data: { sentTo: admin.email } });
 }

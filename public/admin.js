@@ -15,6 +15,7 @@
     saveContent: '/api/admin/content',
     products: '/api/admin/products',
     arrangeProducts: '/api/admin/products/arrange',
+    setupEmailTest: '/api/admin/products/setup-email-test',
     uploadUrl: '/api/admin/upload-url',
     orders: '/api/admin/orders',
     flagOrder: '/api/admin/orders/flag',
@@ -646,6 +647,9 @@
     // Shop arrangement (read-only in the editor; changed via the Arrange dialog).
     d.listed = p.listed !== false;
     d.sortOrder = Number.isFinite(+p.sortOrder) ? +p.sortOrder : 0;
+    // Optional setup email sent to everyone who buys this product.
+    d.setupEmailSubject = typeof p.setupEmailSubject === 'string' ? p.setupEmailSubject : '';
+    d.setupEmailBody = typeof p.setupEmailBody === 'string' ? p.setupEmailBody : '';
     return d;
   }
 
@@ -719,6 +723,7 @@
       const stockClass = p.stock <= 0 ? 'stock-out' : p.stock <= 10 ? 'stock-low' : 'stock-ok';
       const stockLabel = p.stock <= 0 ? 'Sold out' : p.stock <= 10 ? `Low · ${p.stock}` : `In stock · ${p.stock}`;
       const optChip = p.optionGroups.length ? `<span class="pm-chip">${p.optionGroups.length} dropdown${p.optionGroups.length === 1 ? '' : 's'}</span>` : '';
+      const setupChip = p.setupEmailBody ? '<span class="pm-chip is-setup" title="Buyers get this product\'s setup email automatically after paying">Setup email</span>' : '';
       const hiddenChip = p.listed ? '' : '<span class="pm-chip is-hidden" title="Not listed in the shop — reachable only by its link">Hidden · link only</span>';
       return `<article class="product-card${p.listed ? '' : ' is-hidden'}" data-id="${escAttr(p.id)}">
         <div class="pm-thumb ${main ? '' : 'is-empty'}"${thumbStyle}>
@@ -732,6 +737,7 @@
             ${hiddenChip}
             <span class="pm-chip ${stockClass}">${stockLabel}</span>
             ${optChip}
+            ${setupChip}
           </div>
         </div>
         <div class="pm-actions">
@@ -1224,6 +1230,9 @@
     document.getElementById('pm-sale-end').value = p ? p.saleEnd : '';
     document.getElementById('pm-stock').value = p ? p.stock : '';
     document.getElementById('pm-description').value = p ? p.description : '';
+    document.getElementById('pm-setup-subject').value = p ? p.setupEmailSubject : '';
+    document.getElementById('pm-setup-body').value = p ? p.setupEmailBody : '';
+    setSetupStatus('');
 
     // repeaters
     const imgs = document.getElementById('pm-images'); imgs.innerHTML = '';
@@ -1300,6 +1309,8 @@
       saleEnd: document.getElementById('pm-sale-end').value,
       stock: document.getElementById('pm-stock').value,
       description: document.getElementById('pm-description').value,
+      setupEmailSubject: document.getElementById('pm-setup-subject').value.trim(),
+      setupEmailBody: document.getElementById('pm-setup-body').value.trim(),
       keyFeatures,
       optionGroups,
       variants: collectVariants()
@@ -1328,6 +1339,78 @@
       msg.textContent = 'Error: ' + e.message;
     }finally{
       saveBtn.disabled = false;
+    }
+  }
+
+  // ---------- setup email (product editor) ----------
+  function setSetupStatus(text, kind){
+    const el = document.getElementById('pm-setup-status');
+    if(!el) return;
+    el.textContent = text || '';
+    el.classList.toggle('is-error', kind === 'error');
+    el.classList.toggle('is-ok', kind === 'ok');
+  }
+
+  // Puts `text` on its own line at the cursor in the instructions box.
+  function insertSetupLine(text){
+    const ta = document.getElementById('pm-setup-body');
+    const start = ta.selectionStart != null ? ta.selectionStart : ta.value.length;
+    const end = ta.selectionEnd != null ? ta.selectionEnd : start;
+    const before = ta.value.slice(0, start);
+    const after = ta.value.slice(end);
+    const lead = before && !before.endsWith('\n') ? '\n' : '';
+    const tail = after.startsWith('\n') ? '' : '\n';
+    ta.value = before + lead + text + tail + after;
+    const caret = (before + lead + text + tail).length;
+    ta.focus();
+    ta.setSelectionRange(caret, caret);
+  }
+
+  // Uploads an image (same storage as product photos) and inserts its link on its
+  // own line, which the email shows as the picture.
+  async function uploadSetupImage(file){
+    if(!file) return;
+    if(file.size > 5 * 1024 * 1024){ setSetupStatus('Image too large (max 5 MB)', 'error'); return; }
+    const btn = document.getElementById('pm-setup-image');
+    btn.disabled = true;
+    setSetupStatus('Uploading image…');
+    try{
+      const target = await apiSend(API.uploadUrl, 'POST', { contentType: file.type, size: file.size });
+      const put = await fetch(target.uploadUrl, {
+        method: 'PUT',
+        headers: { 'Content-Type': file.type, 'x-upsert': 'false' },
+        body: file
+      });
+      if(!put.ok){
+        const err = await put.json().catch(() => ({}));
+        throw new Error(err.message || err.error || ('storage returned ' + put.status));
+      }
+      insertSetupLine(target.publicUrl);
+      setSetupStatus('Image added ✓', 'ok');
+    }catch(e){
+      setSetupStatus('Image upload failed: ' + e.message, 'error');
+    }finally{
+      btn.disabled = false;
+    }
+  }
+
+  async function sendSetupTest(){
+    const body = document.getElementById('pm-setup-body').value.trim();
+    if(!body){ setSetupStatus('Write the instructions first.', 'error'); document.getElementById('pm-setup-body').focus(); return; }
+    const btn = document.getElementById('pm-setup-test');
+    btn.disabled = true;
+    setSetupStatus('Sending test…');
+    try{
+      const res = await apiSend(API.setupEmailTest, 'POST', {
+        productName: document.getElementById('pm-name').value.trim(),
+        subject: document.getElementById('pm-setup-subject').value.trim(),
+        body
+      });
+      setSetupStatus('Test sent to ' + (res && res.sentTo ? res.sentTo : 'your email') + ' ✓', 'ok');
+    }catch(e){
+      setSetupStatus('Test failed: ' + e.message, 'error');
+    }finally{
+      btn.disabled = false;
     }
   }
 
@@ -1561,6 +1644,14 @@
     // repeater add buttons
     document.getElementById('pm-add-image').addEventListener('click', () => addImageRow(''));
     document.getElementById('pm-add-feature').addEventListener('click', () => addTextRow('pm-features', '', 'e.g. 24 pieces per pack'));
+    const setupImageInput = document.getElementById('pm-setup-image-input');
+    document.getElementById('pm-setup-image').addEventListener('click', () => setupImageInput.click());
+    setupImageInput.addEventListener('change', async () => {
+      const file = setupImageInput.files && setupImageInput.files[0];
+      await uploadSetupImage(file);
+      setupImageInput.value = '';
+    });
+    document.getElementById('pm-setup-test').addEventListener('click', sendSetupTest);
     document.getElementById('pm-add-optgroup').addEventListener('click', () => { addOptionGroup(); syncPricingMode(); renderStockMatrix(); });
 
     wireImageReorder();

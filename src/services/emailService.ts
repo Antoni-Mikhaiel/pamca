@@ -1,5 +1,7 @@
 import { OrderRecord } from "../models/types.js";
 import { PICKUP_SERVICE_NAME } from "../lib/customer.js";
+import { distinctProductIds, renderSetupBodyHtml, renderSetupBodyText, setupEmailSubject } from "../lib/setupEmail.js";
+import { getProductSetupEmails } from "./productService.js";
 
 // Centralized transactional email via Brevo. `sendBrevoEmail` is the single place
 // that talks to Brevo; the contact form and the order/refund notifications all use it.
@@ -349,4 +351,64 @@ export async function sendRefundAdminEmail(order: OrderRecord, refundedCents: nu
     html,
     ...(order.customer_email ? { replyTo: { email: order.customer_email, name: customerName(order) } } : {}),
   });
+}
+
+// --------------------------- product setup emails ---------------------------
+
+/**
+ * Builds one product's setup email. The greeting and the "reply to this email" line
+ * are added here, so the admin only writes the instructions themselves.
+ */
+export function buildSetupEmail(params: {
+  firstName: string | null;
+  productName: string;
+  subject: string;
+  body: string;
+  purchaseId: string | null;
+}): { subject: string; html: string; text: string } {
+  const greeting = `Hi ${params.firstName?.trim() || "there"},`;
+  const ref = params.purchaseId ? `Purchase ID ${params.purchaseId}` : "";
+  const html = shell(
+    params.productName ? `Getting started: ${params.productName}` : "Getting started",
+    `<p style="margin:0 0 14px;">${escapeHtml(greeting)}</p>
+     ${renderSetupBodyHtml(params.body)}
+     <p style="margin:18px 0 0;padding-top:14px;border-top:1px solid #eee;color:#888;font-size:12px;line-height:1.5;">
+       Questions? Just reply to this email and we'll help.${ref ? `<br>${escapeHtml(ref)}` : ""}
+     </p>`,
+  );
+  const text = `${greeting}\n\n${renderSetupBodyText(params.body)}\n\nQuestions? Just reply to this email and we'll help.${ref ? `\n${ref}` : ""}\n`;
+  return { subject: setupEmailSubject(params.subject, params.productName), html, text };
+}
+
+/**
+ * Sends the customer the setup email of every product on the order that has one
+ * (one email per product, whatever the quantity). Pass `onlyProductIds` to limit it
+ * to some products — after an order edit, only the ones that were just added.
+ * Best-effort per product: one failed send never blocks the others.
+ */
+export async function sendProductSetupEmails(order: OrderRecord, onlyProductIds?: number[]): Promise<void> {
+  if (!order.customer_email) return;
+  const ids = onlyProductIds ?? distinctProductIds(order.items || []);
+  if (ids.length === 0) return;
+  const setups = await getProductSetupEmails(ids);
+  for (const setup of setups) {
+    const email = buildSetupEmail({
+      firstName: order.customer_first_name,
+      productName: setup.name,
+      subject: setup.subject,
+      body: setup.body,
+      purchaseId: order.purchase_id,
+    });
+    try {
+      await sendBrevoEmail({
+        to: [{ email: order.customer_email, name: customerName(order) }],
+        subject: email.subject,
+        html: email.html,
+        text: email.text,
+        replyTo: { email: adminEmail },
+      });
+    } catch (err) {
+      console.error(`[email] setup email for product ${setup.id} failed for #${order.purchase_id ?? ""}:`, err);
+    }
+  }
 }

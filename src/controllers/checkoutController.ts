@@ -12,7 +12,7 @@ import {
   getOrderRecordById,
 } from "../services/orderService.js";
 import { applyEditBySquareOrderId } from "../services/orderEditService.js";
-import { sendPurchaseEmails } from "../services/emailService.js";
+import { sendPurchaseEmails, sendProductSetupEmails } from "../services/emailService.js";
 import { updateProfile } from "../services/profileService.js";
 import {
   createPaymentLink,
@@ -326,17 +326,29 @@ export async function handleWebhook(req: ApiRequest, res: ApiResponse): Promise<
         }
         // Confirmation emails (owner + customer). markOrderPaid... only returns a
         // result on the first paid transition, so these send exactly once.
+        let record: Awaited<ReturnType<typeof getOrderRecordById>> = null;
         try {
-          const record = await getOrderRecordById(result.orderId);
+          record = await getOrderRecordById(result.orderId);
           if (record) await sendPurchaseEmails(record);
-        } catch {
+        } catch (err) {
           // Email is best-effort; never fail the webhook over it.
+          console.error(`[webhook] order emails failed for order ${result.orderId}:`, err);
         }
         if (result.cartToken) {
           try {
             await clearCart(result.cartToken);
           } catch {
             // Cart clearing is best-effort; the payment is already recorded.
+          }
+        }
+        // Setup instructions for any product on the order that has them (e.g. a
+        // subscription) — a separate email, sent once as well. Last, so a slow send
+        // can never hold up the receipt or the cart clearing above.
+        if (record) {
+          try {
+            await sendProductSetupEmails(record);
+          } catch (err) {
+            console.error(`[webhook] setup emails failed for order ${result.orderId}:`, err);
           }
         }
       } else {

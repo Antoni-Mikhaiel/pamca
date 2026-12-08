@@ -21,6 +21,8 @@ const { versionAssets, contentHash } = await import("../src/lib/assets.js");
 const { inlinePartials } = await import("../src/lib/partials.js");
 const { optimizedImage } = await import("../src/lib/images.js");
 const { planArrangement } = await import("../src/lib/productArrangement.js");
+const { renderSetupBodyHtml, setupEmailSubject, newlyAddedProductIds, distinctProductIds, cleanSetupText } =
+  await import("../src/lib/setupEmail.js");
 
 test("normalizePhone: Canadian numbers to +1XXXXXXXXXX, rejects bad input", () => {
   assert.equal(normalizePhone("(416) 322-3444"), "+14163223444");
@@ -181,4 +183,47 @@ test("planArrangement: rejects unknown and repeated ids with a customer-safe err
   const current = [{ id: 1, sort_order: 1, listed: true }];
   assert.throws(() => planArrangement(current, [{ id: 2, listed: true }]), UserError);
   assert.throws(() => planArrangement(current, [{ id: 1, listed: true }, { id: 1, listed: false }]), UserError);
+});
+
+test("setup email: escapes HTML, keeps paragraphs and line breaks", () => {
+  const html = renderSetupBodyHtml("Hello <b>you</b> & co\nsecond line\n\nNew paragraph");
+  assert.ok(html.includes("Hello &lt;b&gt;you&lt;/b&gt; &amp; co<br>second line"));
+  assert.equal((html.match(/<p /g) || []).length, 2);
+  assert.ok(!html.includes("<b>"));
+});
+
+test("setup email: links are clickable, trailing punctuation stays outside", () => {
+  const html = renderSetupBodyHtml("Register at https://example.com/sign-up?a=1&b=2.");
+  assert.ok(html.includes('<a href="https://example.com/sign-up?a=1&amp;b=2"'));
+  assert.ok(html.includes("</a>."));
+  // A quote can't break out of the href attribute.
+  assert.ok(!renderSetupBodyHtml('https://x.com/"onmouseover=alert(1)').includes('"onmouseover'));
+  // Non-http schemes are never linked.
+  assert.ok(!renderSetupBodyHtml("javascript:alert(1)").includes("<a "));
+});
+
+test("setup email: bullet and numbered lists, image lines", () => {
+  const html = renderSetupBodyHtml("Steps:\n1. Sign up\n2) Verify\n\n- one\n* two\n\nhttps://cdn.example.com/guide.PNG");
+  assert.ok(html.includes("<p style=\"margin:0 0 14px;line-height:1.6;\">Steps:</p>"));
+  assert.ok(/<ol[^>]*><li[^>]*>Sign up<\/li><li[^>]*>Verify<\/li><\/ol>/.test(html));
+  assert.ok(/<ul[^>]*><li[^>]*>one<\/li><li[^>]*>two<\/li><\/ul>/.test(html));
+  assert.ok(html.includes('<img src="https://cdn.example.com/guide.PNG"'));
+  assert.equal(renderSetupBodyHtml("   \n\n  "), "");
+});
+
+test("setup email: subject falls back to the product name; input is cleaned", () => {
+  assert.equal(setupEmailSubject("", "PAM Subscription"), "Getting started with your PAM Subscription");
+  assert.equal(setupEmailSubject("  Welcome! ", "X"), "Welcome!");
+  assert.equal(cleanSetupText("  a\r\nb\r  ", 100), "a\nb");
+  assert.equal(cleanSetupText(undefined, 100), "");
+  assert.equal(cleanSetupText("abcdef", 3), "abc");
+});
+
+test("setup email: one per product, and only products newly added by an edit", () => {
+  assert.deepEqual(distinctProductIds([{ product_id: 5 }, { product_id: 5 }, { product_id: null }, { product_id: 2 }]), [5, 2]);
+  assert.deepEqual(
+    newlyAddedProductIds([{ product_id: 1 }, { product_id: 2 }], [{ product_id: 2 }, { product_id: 3 }, { product_id: 3 }, { product_id: null }]),
+    [3],
+  );
+  assert.deepEqual(newlyAddedProductIds([{ product_id: 1 }], [{ product_id: 1 }]), []);
 });

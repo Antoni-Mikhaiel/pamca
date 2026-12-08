@@ -97,6 +97,10 @@ export interface AdminProductInput {
    */
   listed?: boolean;
   sortOrder?: number;
+  /** Setup email subject (blank = default subject). Undefined on save = leave unchanged. */
+  setupEmailSubject?: string;
+  /** Setup email body, plain text; blank = no setup email. Undefined on save = leave unchanged. */
+  setupEmailBody?: string;
 }
 
 export interface ProductVariation {

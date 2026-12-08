@@ -1315,6 +1315,7 @@
 
     /* ---- Shop arrangement (order + shown/hidden) ---- */
     .pm-toolbar-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+    .pm-chip.is-setup { color: var(--signal-deep); border-color: rgba(12, 124, 116, 0.28); background: rgba(12, 124, 116, 0.08); }
     .pm-chip.is-hidden { color: var(--ink); background: rgba(20, 35, 63, 0.07); border-color: var(--line-strong); }
     .product-card.is-hidden .pm-thumb { opacity: 0.55; }
 
@@ -1495,6 +1496,28 @@
     .pm-file-btn:disabled { opacity: 0.6; cursor: default; }
     .pm-img-status { font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-faint); }
     .pm-img-status.is-error { color: var(--ember); }
+
+    /* Setup email (product editor) */
+    .pm-setup-hint {
+      margin: -6px 0 14px;
+      font-size: 0.8rem;
+      line-height: 1.55;
+      color: var(--ink-faint);
+    }
+    .pm-setup-hint code {
+      font-family: var(--font-mono);
+      font-size: 0.74rem;
+      background: rgba(12, 124, 116, 0.08);
+      border-radius: 5px;
+      padding: 1px 5px;
+      color: var(--signal-deep);
+    }
+    .pm-setup-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 9px; }
+    .pm-setup-actions .pm-add { margin-top: 0; }
+    .pm-setup-actions .pm-add:disabled { opacity: 0.6; cursor: default; transform: none; }
+    .pm-setup-status { font-family: var(--font-mono); font-size: 0.66rem; color: var(--ink-faint); }
+    .pm-setup-status.is-error { color: var(--ember); }
+    .pm-setup-status.is-ok { color: var(--signal-deep); }
 
     /* ---- Rail sign-out ---- */
     .rail-signout {
@@ -2082,6 +2105,27 @@
                 <p class="pm-section-note">Bullet points listed under “Specifications” on the product page.</p>
                 <div class="pm-repeat" id="pm-features"></div>
                 <button type="button" class="pm-add" id="pm-add-feature">+ Add specification</button>
+              </div>
+
+              <!-- Setup email (optional): sent automatically to everyone who buys this product -->
+              <div class="pm-section">
+                <h4>Setup email</h4>
+                <p class="pm-section-note">Optional. Fill this in for products customers need to set up, such as subscriptions. Everyone who buys this product will get this email automatically once they've paid, separate from their receipt. Leave it blank and no email is sent.</p>
+                <div class="pm-field">
+                  <label for="pm-setup-subject">Email subject</label>
+                  <input type="text" id="pm-setup-subject" maxlength="200" placeholder="Getting started with your subscription">
+                </div>
+                <div class="pm-field">
+                  <label for="pm-setup-body">Instructions</label>
+                  <textarea id="pm-setup-body" rows="10" placeholder="Thank you for subscribing! Here's how to get set up:&#10;&#10;1. Go to https://example.com/register&#10;2. Sign up with the same email you used for this order&#10;3. Enter your Purchase ID when asked"></textarea>
+                </div>
+                <p class="pm-setup-hint">“Hi <em>first name</em>,” is added at the top for you. Leave a blank line to start a new paragraph. Start lines with <code>- </code> for bullet points or <code>1. </code> for numbered steps. Links become clickable.</p>
+                <div class="pm-setup-actions">
+                  <button type="button" class="pm-add" id="pm-setup-image">+ Insert image</button>
+                  <button type="button" class="pm-add" id="pm-setup-test">Send me a test</button>
+                  <span class="pm-setup-status" id="pm-setup-status" role="status"></span>
+                  <input type="file" id="pm-setup-image-input" accept="image/png,image/jpeg,image/webp,image/gif" hidden>
+                </div>
               </div>
             </div>
 

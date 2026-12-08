@@ -24,7 +24,8 @@ import {
   isSquareConfigured,
   SquareLineItem,
 } from "./squareService.js";
-import { sendRefundAdminEmail, sendOrderEditedEmails } from "./emailService.js";
+import { sendRefundAdminEmail, sendOrderEditedEmails, sendProductSetupEmails } from "./emailService.js";
+import { newlyAddedProductIds } from "../lib/setupEmail.js";
 import { calculateTaxCents } from "./taxService.js";
 
 const SITE_URL = (process.env.SITE_URL ?? "").replace(/\/$/, "");
@@ -323,10 +324,14 @@ async function commitEditLocked(order: FullOrder, edit: OrderEditRequest): Promi
   await applyItemsAndStock(order, plan.newItems);
   await updateOrderTotal(order.id, plan.newTotalCents, plan.newSubtotalCents, plan.newTaxCents);
 
-  // Email the owner + customer the updated order (best-effort).
+  // Email the owner + customer the updated order (best-effort), plus the setup
+  // email of any product the edit added.
   try {
     const record = await getOrderRecordById(order.id);
-    if (record) await sendOrderEditedEmails(record);
+    if (record) {
+      await sendOrderEditedEmails(record);
+      await sendProductSetupEmails(record, newlyAddedProductIds(order.items, plan.newItems));
+    }
   } catch (err) {
     console.error(`[order-edit] update email failed for order ${order.id}:`, err);
   }
@@ -382,10 +387,14 @@ export async function applyEditBySquareOrderId(squareOrderId: string, squarePaym
     newTaxCents,
   );
 
-  // Email the owner + customer the updated order (best-effort).
+  // Email the owner + customer the updated order (best-effort), plus the setup
+  // email of any product the edit added.
   try {
     const record = await getOrderRecordById(order.id);
-    if (record) await sendOrderEditedEmails(record);
+    if (record) {
+      await sendOrderEditedEmails(record);
+      await sendProductSetupEmails(record, newlyAddedProductIds(order.items, newItems));
+    }
   } catch (err) {
     console.error(`[order-edit] update email failed for order ${order.id}:`, err);
   }

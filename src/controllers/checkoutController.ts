@@ -13,7 +13,6 @@ import {
 } from "../services/orderService.js";
 import { applyEditBySquareOrderId } from "../services/orderEditService.js";
 import { sendPurchaseEmails } from "../services/emailService.js";
-import { enqueueSetupEmails, processSetupEmailsForOrder } from "../services/setupEmailService.js";
 import { updateProfile } from "../services/profileService.js";
 import {
   createPaymentLink,
@@ -319,16 +318,8 @@ export async function handleWebhook(req: ApiRequest, res: ApiResponse): Promise<
     if (payment?.order_id && payment.status === "COMPLETED") {
       const result = await markOrderPaidBySquareOrderId(String(payment.order_id), String(payment.id ?? ""));
       if (result) {
-        // Queue the setup emails first (a quick DB write): once queued they can't be
-        // lost — if sending below fails or this function dies, the cron retries them.
-        let setupQueued = false;
-        try {
-          await enqueueSetupEmails(result.orderId);
-          setupQueued = true;
-        } catch (err) {
-          // The cron's safety-net sweep will still find this order.
-          console.error(`[webhook] queueing setup emails failed for order ${result.orderId}:`, err);
-        }
+        // Product setup emails are NOT sent here: they go out when the admin marks
+        // the order completed (handleAdminCompleteOrder).
         try {
           await applyStockForOrder(result.orderId);
         } catch {
@@ -349,16 +340,6 @@ export async function handleWebhook(req: ApiRequest, res: ApiResponse): Promise<
             await clearCart(result.cartToken);
           } catch {
             // Cart clearing is best-effort; the payment is already recorded.
-          }
-        }
-        // Setup instructions for any product on the order that has them (e.g. a
-        // subscription) — a separate email, sent once as well. Last, so a slow send
-        // can never hold up the receipt or the cart clearing above.
-        if (setupQueued) {
-          try {
-            await processSetupEmailsForOrder(result.orderId);
-          } catch (err) {
-            console.error(`[webhook] setup emails failed for order ${result.orderId}:`, err);
           }
         }
       } else {

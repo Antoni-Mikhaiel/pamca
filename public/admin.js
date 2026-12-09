@@ -724,7 +724,7 @@
       const stockClass = p.stock <= 0 ? 'stock-out' : p.stock <= 10 ? 'stock-low' : 'stock-ok';
       const stockLabel = p.stock <= 0 ? 'Sold out' : p.stock <= 10 ? `Low · ${p.stock}` : `In stock · ${p.stock}`;
       const optChip = p.optionGroups.length ? `<span class="pm-chip">${p.optionGroups.length} dropdown${p.optionGroups.length === 1 ? '' : 's'}</span>` : '';
-      const setupChip = p.setupEmailBody ? '<span class="pm-chip is-setup" title="Buyers get this product\'s setup email automatically after paying">Setup email</span>' : '';
+      const setupChip = p.setupEmailBody ? '<span class="pm-chip is-setup" title="Buyers get this product\'s setup email when you mark their order completed">Setup email</span>' : '';
       const hiddenChip = p.listed ? '' : '<span class="pm-chip is-hidden" title="Not listed in the shop — reachable only by its link">Hidden · link only</span>';
       return `<article class="product-card${p.listed ? '' : ' is-hidden'}" data-id="${escAttr(p.id)}">
         <div class="pm-thumb ${main ? '' : 'is-empty'}"${thumbStyle}>

@@ -11,7 +11,7 @@ import {
   EDIT_WINDOW_MS,
 } from "../services/orderService.js";
 import { getDashboardStats } from "../services/dashboardService.js";
-import { listSetupEmailsForOrders } from "../services/setupEmailService.js";
+import { listSetupEmailsForOrders, sendSetupEmailsOnCompletion } from "../services/setupEmailService.js";
 import { getProductShippingInfo } from "../services/productService.js";
 import {
   createNonContractShipment,
@@ -80,6 +80,9 @@ export async function handleAdminFlagOrder(req: ApiRequest, res: ApiResponse): P
 /**
  * POST /api/admin/orders/complete — mark/unmark an order as completed (fulfilled).
  * Surfaced to the customer as a "Completed" status; does not affect editability.
+ * Completing a paid order also sends the setup email of each product on it that has
+ * one (once; un-completing never recalls a sent email). Returns the order with its
+ * refreshed setup-email rows.
  */
 export async function handleAdminCompleteOrder(req: ApiRequest, res: ApiResponse): Promise<void> {
   if (!(await requireAdmin(req, res))) return;
@@ -99,7 +102,20 @@ export async function handleAdminCompleteOrder(req: ApiRequest, res: ApiResponse
   }
 
   const updated = await setOrderCompleted(orderId, completed);
-  res.status(200).json({ success: true, data: { order: updated } });
+  if (completed && !order.completed_at && order.status === "paid" && !order.refunded_at) {
+    try {
+      await sendSetupEmailsOnCompletion(orderId);
+    } catch (err) {
+      // The order is completed either way; queued rows are retried by the cron and
+      // anything never queued is picked up by its sweep.
+      console.error(`[admin] setup emails failed for completed order ${orderId}:`, err);
+    }
+  }
+  const rows = await listSetupEmailsForOrders([orderId]);
+  res.status(200).json({
+    success: true,
+    data: { order: updated ? { ...updated, setup_emails: rows.get(orderId) ?? [] } : null },
+  });
 }
 
 /**

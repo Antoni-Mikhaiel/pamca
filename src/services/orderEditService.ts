@@ -332,9 +332,10 @@ async function commitEditLocked(order: FullOrder, edit: OrderEditRequest): Promi
   } catch (err) {
     console.error(`[order-edit] update email failed for order ${order.id}:`, err);
   }
-  // Setup email for any product the edit added (queued, then sent; the cron retries).
+  // Setup email for any product the edit added — only if the order is already
+  // completed; otherwise it goes out with the rest when the order is completed.
   try {
-    const added = newlyAddedProductIds(order.items, plan.newItems);
+    const added = order.completed_at ? newlyAddedProductIds(order.items, plan.newItems) : [];
     if (added.length && (await enqueueSetupEmails(order.id, added)) > 0) await processSetupEmailsForOrder(order.id);
   } catch (err) {
     console.error(`[order-edit] setup email failed for order ${order.id}:`, err);
@@ -398,9 +399,10 @@ export async function applyEditBySquareOrderId(squareOrderId: string, squarePaym
   } catch (err) {
     console.error(`[order-edit] update email failed for order ${order.id}:`, err);
   }
-  // Setup email for any product the edit added (queued, then sent; the cron retries).
+  // Setup email for any product the edit added — only if the order is already
+  // completed; otherwise it goes out with the rest when the order is completed.
   try {
-    const added = newlyAddedProductIds(order.items, newItems);
+    const added = order.completed_at ? newlyAddedProductIds(order.items, newItems) : [];
     if (added.length && (await enqueueSetupEmails(order.id, added)) > 0) await processSetupEmailsForOrder(order.id);
   } catch (err) {
     console.error(`[order-edit] setup email failed for order ${order.id}:`, err);

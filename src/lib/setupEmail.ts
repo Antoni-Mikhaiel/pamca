@@ -1,7 +1,8 @@
 /**
  * Per-product "setup email": optional instructions the admin writes on a product
  * (e.g. how to register / set up a subscription). Every paid order containing that
- * product gets the email automatically, separate from the receipt. Products with an
+ * product gets the email when the admin marks the order completed, separate from
+ * the receipt. Products with an
  * empty body send nothing.
  *
  * The admin writes plain text, which is rendered here into safe email HTML:

@@ -1,19 +1,21 @@
 /**
- * Setup-email outbox. Every paid order × product with a setup email gets a row in
- * `setup_email_sends` *before* anything is sent, so the email can't be lost:
+ * Setup-email outbox. Setup emails go out when the admin marks an order completed
+ * ("Complete order"), not at payment. Every completed order × product with a setup
+ * email gets a row in `setup_email_sends` *before* anything is sent, so the email
+ * can't be lost:
  *
- *   1. Square webhook → enqueue (fast DB insert) → … → try to send now.
+ *   1. Admin "Complete order" → enqueue (fast DB insert) → try to send now.
  *   2. Each send retries a temporary Brevo failure once on the spot.
  *   3. The cron (/api/cron/setup-emails, also run by the daily cleanup) retries
- *      failed/stuck rows and sweeps recent paid orders for any row that was never
- *      created (e.g. the webhook function died before enqueueing).
+ *      failed/stuck rows and sweeps recently completed orders for any row that was
+ *      never created (e.g. the function died before enqueueing).
  *   4. Brevo's delivery webhook marks rows delivered / bounced.
  *   5. A bounce, or a send still failing after a few tries, emails the shop owner
  *      once; the admin Orders tab shows every row and can resend (to a corrected
  *      address if needed).
  *
  * Sends are claimed with an optimistic lock (status + attempts must still match),
- * so the webhook, the cron and the admin button can never send the same row twice
+ * so the complete button, the cron and the resend button can never send the same row twice
  * concurrently.
  */
 import { supabase } from "../lib/supabase.js";
@@ -189,6 +191,7 @@ async function deliver(row: SetupEmailSend, opts: { force?: boolean; recipient?:
     let reason = "";
     if (!order) reason = "The order no longer exists.";
     else if (order.status !== "paid") reason = `Not sent: the order is ${order.status}.`;
+    else if (!order.completed_at) reason = "Not sent: the order is no longer marked completed.";
     else if (!productOnOrder) reason = "Not sent: the product was removed from the order.";
     if (reason) {
       await updateRow(claimed.id, { status: "canceled", last_error: reason });
@@ -253,7 +256,7 @@ async function deliver(row: SetupEmailSend, opts: { force?: boolean; recipient?:
   return getRow(claimed.id);
 }
 
-/** Tries to send every unsent setup email of one order (used right after payment / an edit). */
+/** Tries to send every unsent setup email of one order (used right after completion / an edit). */
 export async function processSetupEmailsForOrder(orderId: string): Promise<void> {
   const { data, error } = await supabase
     .from("setup_email_sends")
@@ -270,14 +273,32 @@ export async function processSetupEmailsForOrder(orderId: string): Promise<void>
   }
 }
 
+/**
+ * Admin "Complete order": queues the setup email of every product on the order that
+ * has one and sends them now. Rows canceled earlier (e.g. the order was un-completed
+ * before they went out) are put back in the queue; `deliver` re-checks them, so one
+ * canceled for a real reason (refund, product removed) is simply canceled again.
+ * Already-sent rows are left alone, so completing an order twice never resends.
+ */
+export async function sendSetupEmailsOnCompletion(orderId: string): Promise<void> {
+  const { error } = await supabase
+    .from("setup_email_sends")
+    .update({ status: "pending", last_error: null, updated_at: nowIso() })
+    .eq("order_id", orderId)
+    .eq("status", "canceled");
+  if (error) throw error;
+  await enqueueSetupEmails(orderId);
+  await processSetupEmailsForOrder(orderId);
+}
+
 // ------------------------------------ cron ------------------------------------
 
 /**
- * Safety net: finds paid orders from the last 14 days that contain a product with a
- * setup email but have no outbox row (the webhook died before enqueueing, or the
- * enqueue hit a DB error) and queues them. Only orders placed after the product's
- * setup email was switched on are considered, so filling in a product's text never
- * mails its earlier buyers.
+ * Safety net: finds paid orders completed in the last 14 days that contain a product
+ * with a setup email but have no outbox row (the request died before enqueueing, or
+ * the enqueue hit a DB error) and queues them. Only orders completed after the
+ * product's setup email was switched on are considered, so filling in a product's
+ * text never mails buyers whose orders were already completed.
  */
 export async function sweepMissingSetupEmails(): Promise<number> {
   const { data: products, error } = await supabase
@@ -293,10 +314,10 @@ export async function sweepMissingSetupEmails(): Promise<number> {
     const since = new Date(Math.max(lookback, new Date(p.setup_email_enabled_at).getTime())).toISOString();
     const { data: items, error: itemsErr } = await supabase
       .from("order_items")
-      .select("order_id, orders!inner(status, created_at)")
+      .select("order_id, orders!inner(status, completed_at)")
       .eq("product_id", p.id)
       .eq("orders.status", "paid")
-      .gte("orders.created_at", since);
+      .gte("orders.completed_at", since);
     if (itemsErr) throw itemsErr;
     const orderIds = [...new Set(((items ?? []) as Array<{ order_id: string }>).map((i) => i.order_id))];
     if (orderIds.length === 0) continue;

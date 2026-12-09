@@ -343,8 +343,9 @@ create table if not exists rate_limits (
 alter table rate_limits enable row level security;
 
 -- ---------------------------------------------------------------------------
--- Setup-email outbox (src/services/setupEmailService.ts). One row per paid order ×
--- product that has a setup email. The row is written *before* any send is tried,
+-- Setup-email outbox (src/services/setupEmailService.ts). One row per completed
+-- order × product that has a setup email (queued when the admin presses
+-- "Complete order", not at payment). The row is written *before* any send is tried,
 -- so a send that fails (or a function that dies mid-way) is never lost: the cron
 -- and the admin "Resend" button pick it up again.
 --   status: pending   queued, not tried yet
@@ -353,7 +354,8 @@ alter table rate_limits enable row level security;
 --           sent      Brevo accepted it (message_id below)
 --           delivered Brevo reported delivery to the recipient's mail server
 --           bounced   Brevo reported a hard bounce / invalid / blocked address
---           canceled  not needed any more (order refunded / product removed)
+--           canceled  not needed any more (order refunded / un-completed / product
+--                     removed); re-queued if the order is completed again
 -- ---------------------------------------------------------------------------
 create table if not exists setup_email_sends (
   id uuid primary key default gen_random_uuid(),
